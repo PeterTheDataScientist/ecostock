@@ -7,7 +7,9 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { CATALOG_BY_ID, SUPPLIERS, SUPPLIERS_BY_ID } from "../shared/catalog";
 import { forecastProduct, toDailySeries, weekdayFactors, type ForecastResult } from "../shared/forecast";
+import { financedOrderProblem, financedOrderSplit, PAID_BY_BANK, POLICY } from "../shared/financing";
 import { buildHealthProfile, type HealthProfile } from "../shared/health";
+import { econetValue, repaymentRecord } from "../shared/partner";
 import { analysePerformance, type Performance } from "../shared/performance";
 import type { ConfirmRecordsRequest } from "../shared/schemas";
 import { quoteSupplier, supplierPerformance, type BasketItem, type DeliveryRecord, type SupplierPerformance } from "../shared/suppliers";
@@ -441,6 +443,14 @@ export async function deliveryHistory(db: Db): Promise<Map<string, SupplierPerfo
   return supplierPerformance(records, SUPPLIERS.map((s) => s.id));
 }
 
+/** How an order was paid. A stock-loan order is paid to the supplier by the bank, topped up by the trader. */
+export type OrderPayment = { paidBy: "bank" | "trader"; note: string | null; bankPaysCents: number; traderPaysCents: number };
+
+function orderPayment(totalCents: number, loanApprovedCents: number | null): OrderPayment {
+  if (loanApprovedCents === null) return { paidBy: "trader", note: null, bankPaysCents: 0, traderPaysCents: totalCents };
+  return { paidBy: "bank", note: PAID_BY_BANK, ...financedOrderSplit(totalCents, loanApprovedCents) };
+}
+
 export async function placeOrder(db: Db, supplierId: string, basket: BasketItem[], now: Date, financingId?: number) {
   const supplier = SUPPLIERS_BY_ID.get(supplierId);
   if (!supplier) throw new AppError(404, "Unknown supplier");
@@ -448,26 +458,37 @@ export async function placeOrder(db: Db, supplierId: string, basket: BasketItem[
   if (!quote.complete) {
     throw new AppError(422, `${supplier.name} does not stock: ${quote.missing.map((id) => CATALOG_BY_ID.get(id)?.name ?? id).join(", ")}`);
   }
-  if (financingId) {
-    const [f] = await db.select().from(financingRequests).where(eq(financingRequests.id, financingId));
-    if (!f || f.status !== "accepted") throw new AppError(422, "That financing offer has not been accepted.");
-  }
   const today = shopDate(now);
-  const [order] = await db
-    .insert(orders)
-    .values({
-      supplierId,
-      items: quote.lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitCostCents: l.unitCostCents })),
-      subtotalCents: quote.subtotalCents,
-      deliveryCents: quote.deliveryCents,
-      totalCents: quote.totalCents,
-      financingId: financingId ?? null,
-      orderedOn: today,
-      expectedOn: addDays(today, supplier.leadTimeDays),
-      createdAt: now,
-    })
-    .returning();
-  return order!;
+  const values = {
+    supplierId,
+    items: quote.lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitCostCents: l.unitCostCents })),
+    subtotalCents: quote.subtotalCents,
+    deliveryCents: quote.deliveryCents,
+    totalCents: quote.totalCents,
+    orderedOn: today,
+    expectedOn: addDays(today, supplier.leadTimeDays),
+    createdAt: now,
+  };
+  if (!financingId) {
+    const [order] = await db.insert(orders).values({ ...values, financingId: null }).returning();
+    return { ...order!, supplierName: supplier.name, payment: orderPayment(order!.totalCents, null) };
+  }
+  return db.transaction(async (tx) => {
+    // Lock the loan, so two taps on "Order with my stock loan" cannot both spend it.
+    const [loan] = await tx.select().from(financingRequests).where(eq(financingRequests.id, financingId)).for("update");
+    if (!loan) throw new AppError(422, "That financing offer has not been accepted.");
+    const [placed] = await tx.select({ n: sql<number>`count(*)::int` }).from(orders).where(eq(orders.financingId, financingId));
+    const problem = financedOrderProblem({
+      loanStatus: loan.status,
+      orderTotalCents: quote.totalCents,
+      approvedCents: loan.approvedCents,
+      ownContributionCents: loan.ownContributionCents,
+      ordersAlreadyPlaced: Number(placed?.n ?? 0),
+    });
+    if (problem) throw new AppError(problem.status, problem.message);
+    const [order] = await tx.insert(orders).values({ ...values, financingId }).returning();
+    return { ...order!, supplierName: supplier.name, payment: orderPayment(order!.totalCents, loan.approvedCents) };
+  });
 }
 
 export interface ReceiveInput {
@@ -556,6 +577,9 @@ function fillPct(o: typeof orders.$inferSelect): number | null {
  */
 export async function listOrders(db: Db, now: Date) {
   const rows = await db.select().from(orders).orderBy(desc(orders.createdAt), desc(orders.id)).limit(20);
+  const loanIds = [...new Set(rows.map((o) => o.financingId).filter((id): id is number => id !== null))];
+  const loans = loanIds.length ? await db.select({ id: financingRequests.id, approvedCents: financingRequests.approvedCents }).from(financingRequests).where(inArray(financingRequests.id, loanIds)) : [];
+  const approvedByLoan = new Map(loans.map((l) => [l.id, l.approvedCents]));
   const received = rows.filter((o) => o.receivedOn);
   const earliest = received.map((o) => o.receivedOn!).sort()[0];
   const soldRows = earliest
@@ -585,6 +609,7 @@ export async function listOrders(db: Db, now: Date) {
       overdue: !o.receivedOn && o.expectedOn !== "" && today > o.expectedOn,
       fillRatePct: fillPct(o),
       sellThroughPct,
+      payment: orderPayment(o.totalCents, o.financingId === null ? null : (approvedByLoan.get(o.financingId) ?? 0)),
     };
   });
 }
@@ -650,6 +675,14 @@ export async function healthProfile(db: Db, now: Date, declaredDebtWeeklyCents =
     const daily = await receiptsSeries(db, now, 84);
     ecocashWeeklyCents = Array.from({ length: 12 }, (_, w) => daily.slice(w * 7, w * 7 + 7).reduce((a, b) => a + b, 0));
   }
+  // Stock bought in the same window, and the part that arrived through supplier orders (verified evidence).
+  const [bought] = await db
+    .select({
+      totalCents: sql<number>`coalesce(sum(${purchases.totalCents}), 0)::int`,
+      confirmedCents: sql<number>`coalesce(sum(case when ${purchases.orderId} is not null then ${purchases.totalCents} else 0 end), 0)::int`,
+    })
+    .from(purchases)
+    .where(and(gte(purchases.purchasedOn, from), lte(purchases.purchasedOn, addDays(today, -1))));
   const loan = await activeFinancing(db, now);
   const activeLoanWeeklyCents = loan && loan.balanceCents > 0 ? (loan.nextDue?.amountCents ?? 0) : 0;
   const existingDebtWeeklyCents = declaredDebtWeeklyCents + activeLoanWeeklyCents;
@@ -663,6 +696,7 @@ export async function healthProfile(db: Db, now: Date, declaredDebtWeeklyCents =
     weeklyNetCashFlowCents,
     existingDebtWeeklyCents,
     ecocashWeeklyCents,
+    purchases: { totalCents: Number(bought?.totalCents ?? 0), confirmedCents: Number(bought?.confirmedCents ?? 0) },
   });
   return { profile, perf, weeklyNetCashFlowCents, existingDebtWeeklyCents, activeLoanWeeklyCents };
 }
@@ -722,6 +756,7 @@ export async function activeFinancing(db: Db, now: Date) {
   const today = shopDate(now);
   const unpaid = schedule.filter((i) => !paidNumbers.has(i.number));
   const nextDue = unpaid[0] ?? null;
+  const [placed] = await db.select().from(orders).where(eq(orders.financingId, row.id)).orderBy(desc(orders.id)).limit(1);
   const reminders: string[] = [];
   for (const i of unpaid) {
     const d = daysBetween(today, i.dueOn);
@@ -732,6 +767,20 @@ export async function activeFinancing(db: Db, now: Date) {
     id: row.id,
     simulated: true as const,
     approvedCents: row.approvedCents,
+    ownContributionCents: row.ownContributionCents,
+    /** The most one order bought with this loan may cost: the bank's part plus the trader's own money. */
+    maxOrderCents: row.approvedCents + row.ownContributionCents,
+    order: placed
+      ? {
+          id: placed.id,
+          supplierName: SUPPLIERS_BY_ID.get(placed.supplierId)?.name ?? placed.supplierId,
+          totalCents: placed.totalCents,
+          status: placed.status,
+          expectedOn: placed.expectedOn,
+          receivedOn: placed.receivedOn,
+          payment: orderPayment(placed.totalCents, row.approvedCents),
+        }
+      : null,
     totalCents,
     paidCents,
     balanceCents: Math.max(0, totalCents - paidCents),
@@ -752,6 +801,74 @@ export async function recordRepayment(db: Db, id: number, now: Date) {
   if (!next) throw new AppError(422, "This simulated loan is already fully repaid.");
   await updateFinancing(db, id, { result: { ...result, payments: [...payments, { number: next.number, paidOn: shopDate(now), amountCents: next.amountCents }] } });
   return activeFinancing(db, now);
+}
+
+/**
+ * What the partner bank receives, and only with the trader's consent to share
+ * the Business Health Profile. Without it the bank sees nothing but the fact
+ * that consent was not given. Everything describes this one sample shop.
+ */
+export async function partnerView(db: Db, now: Date) {
+  const today = shopDate(now);
+  const consent = await latestConsents(db);
+  const base = {
+    simulated: true as const,
+    lenderName: POLICY.lenderName,
+    scope: "one sample shop" as const,
+    consented: consent.share_profile_with_lender,
+    ecocashHistoryShared: consent.ecocash_history,
+    consentHistory: consent.history.map((c) => ({ scope: c.scope, granted: c.granted, createdAt: c.createdAt })),
+  };
+  if (!consent.share_profile_with_lender) return { ...base, profile: null, application: null, repayment: null, econet: null };
+
+  const { profile } = await healthProfile(db, now);
+  const loans = await db.select().from(financingRequests).orderBy(desc(financingRequests.createdAt), desc(financingRequests.id));
+  type Stored = StoredResult & { application?: { weeklyInstalmentCents: number; schedule: unknown[]; recommendation: string; totalRepayCents: number } };
+  // The application the bank actually received: the latest one sent with consent.
+  const sent = loans.find((l) => l.consent && (l.status === "submitted" || l.status === "accepted"));
+  const sentResult = sent ? (sent.result as Stored & { lender?: { note?: string; decision?: string } }) : null;
+  const application = sent
+    ? {
+        id: sent.id,
+        status: sent.status,
+        preparedOn: shopDate(sent.createdAt),
+        orderTotalCents: sent.orderTotalCents,
+        ownContributionCents: sent.ownContributionCents,
+        requestedCents: sent.requestedCents,
+        approvedCents: sent.approvedCents,
+        decision: sent.decision,
+        profileScoreAtApplication: sent.score,
+        totalRepayCents: sentResult?.lender?.totalRepayCents ?? sentResult?.application?.totalRepayCents ?? 0,
+        weeks: sentResult?.lender?.schedule.length ?? 0,
+      }
+    : null;
+
+  const accepted = loans.filter((l) => l.status === "accepted");
+  const records = accepted.map((l) => {
+    const r = l.result as StoredResult;
+    return repaymentRecord(r.lender?.schedule ?? [], r.payments ?? [], today);
+  });
+  const active = await activeFinancing(db, now);
+  const activeRecord = active ? repaymentRecord(active.schedule, active.payments, today) : null;
+  const repayment = active
+    ? { approvedCents: active.approvedCents, totalCents: active.totalCents, paidCents: active.paidCents, balanceCents: active.balanceCents, nextDue: active.nextDue, ...activeRecord!, order: active.order }
+    : null;
+
+  const financed = await db.select({ totalCents: orders.totalCents, financingId: orders.financingId }).from(orders).where(isNotNull(orders.financingId));
+  const approvedByLoan = new Map(loans.map((l) => [l.id, l.approvedCents]));
+  const to = addDays(today, -1);
+  const salesRows = await db
+    .select({ paymentMethod: sales.paymentMethod, totalCents: sql<number>`sum(${sales.totalCents})::int` })
+    .from(sales)
+    .where(and(gte(sales.soldOn, addDays(to, -27)), lte(sales.soldOn, to)))
+    .groupBy(sales.paymentMethod);
+  const econet = econetValue({
+    sales: salesRows.map((r) => ({ paymentMethod: r.paymentMethod, totalCents: Number(r.totalCents) })),
+    days: 28,
+    financedOrders: financed.map((o) => financedOrderSplit(o.totalCents, approvedByLoan.get(o.financingId!) ?? 0)),
+    repayments: records,
+  });
+  return { ...base, profile, application, repayment, econet };
 }
 
 export async function saveHelpRequest(db: Db, financingId: number | null, message: string, now: Date) {

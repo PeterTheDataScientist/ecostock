@@ -318,6 +318,11 @@ export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRat
     res.json(await repo.updateFinancing(db, id, { status: "withdrawn" }));
   });
 
+  // What the partner bank would receive with consent, plus the value to Econet (one sample shop, simulated).
+  app.get("/api/partner-view", async (_req, res) => {
+    res.json(await repo.partnerView(db, clock()));
+  });
+
   app.get("/api/financing/active", async (_req, res) => {
     res.json(await repo.activeFinancing(db, clock()));
   });

@@ -292,3 +292,38 @@ export function simulateLenderResponse(app: Application, profileScore: number, s
     note: "Referred for a person at the bank to review, in this simulation. Keep recording to strengthen your profile.",
   };
 }
+
+/* ------------------------------------------------- stock loan pays the supplier */
+
+/** Shown on every order paid with a stock loan, and on the loan tracker. */
+export const PAID_BY_BANK = "Paid to supplier by Demo Partner Bank (simulated)";
+
+/**
+ * A stock loan buys stock, never cash: the bank pays the supplier directly.
+ * The bank pays up to the approved amount and the trader adds the rest from
+ * the own contribution they declared.
+ */
+export function financedOrderSplit(totalCents: number, approvedCents: number): { bankPaysCents: number; traderPaysCents: number } {
+  const bankPaysCents = Math.max(0, Math.min(totalCents, approvedCents));
+  return { bankPaysCents, traderPaysCents: totalCents - bankPaysCents };
+}
+
+/** Why a restock order cannot be paid with this loan, or null when it can. */
+export function financedOrderProblem(input: {
+  loanStatus: string;
+  orderTotalCents: number;
+  approvedCents: number;
+  ownContributionCents: number;
+  ordersAlreadyPlaced: number;
+}): { status: 409 | 422; message: string } | null {
+  if (input.loanStatus !== "accepted") return { status: 422, message: "That financing offer has not been accepted." };
+  if (input.ordersAlreadyPlaced > 0) return { status: 409, message: "This stock loan has already paid for an order. Each loan pays for one order." };
+  const limit = input.approvedCents + input.ownContributionCents;
+  if (input.orderTotalCents > limit) {
+    return {
+      status: 422,
+      message: `This order comes to ${usd(input.orderTotalCents)}, but the stock loan covers at most ${usd(limit)}: ${usd(input.approvedCents)} from the bank plus your own ${usd(input.ownContributionCents)}. Order a little less.`,
+    };
+  }
+  return null;
+}

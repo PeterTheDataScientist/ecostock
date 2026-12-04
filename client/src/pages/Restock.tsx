@@ -12,6 +12,9 @@ export function RestockPage({ onFinance }: { onFinance: (totalCents: number) => 
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const orders = useLoad(() => api.orders());
+  const loan = useLoad(() => api.activeFinancing());
+  // An accepted stock loan that has not paid for an order yet is ready to use here.
+  const usable = loan.data && !loan.data.order ? loan.data : null;
   const name = (id: string) => products.find((p) => p.id === id)?.name ?? id;
 
   async function loadRecommended() {
@@ -54,12 +57,31 @@ export function RestockPage({ onFinance }: { onFinance: (totalCents: number) => 
     }
   }
 
+  async function orderWithLoan(supplierId: string) {
+    if (!usable) return;
+    try {
+      const o = await api.placeOrder(supplierId, basket.filter((b) => b.quantity > 0), usable.id);
+      const split = `the bank pays ${usd(o.payment.bankPaysCents)}${o.payment.traderPaysCents > 0 ? ` and you add ${usd(o.payment.traderPaysCents)}` : ""}`;
+      setNote(`Order #${o.id} placed with ${o.supplierName} for ${usd(o.totalCents)}. ${o.payment.note}: ${split}. Expected on ${o.expectedOn}. Mark it received below when it arrives.`);
+      void orders.reload();
+      void loan.reload();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   if (loading) return <Loading label="Working out what to reorder" />;
 
   return (
     <div className="stack">
       {error && <ErrorBox message={error} onRetry={() => void loadRecommended()} />}
       {note && <div className="alert alert-success" role="status">{note}</div>}
+      {usable && (
+        <div className="alert alert-info" role="note">
+          <strong>Paying with your stock loan (simulated).</strong> One order of up to {usd(usable.maxOrderCents)}: {usd(usable.approvedCents)} from Demo Partner Bank plus your own{" "}
+          {usd(usable.ownContributionCents)}. Pick a supplier below and press "Order with my stock loan". The bank pays the supplier directly, so the loan is stock, never cash.
+        </div>
+      )}
 
       <Card title="What to reorder">
         {basket.length === 0 ? (
@@ -121,10 +143,24 @@ export function RestockPage({ onFinance }: { onFinance: (totalCents: number) => 
                   </dl>
                   {!q.complete && <p className="small" style={{ color: "var(--red)" }}>Does not stock: {q.missing.map(name).join(", ")}</p>}
                   <ul className="notes">{q.notes.map((n) => <li key={n}>{n}</li>)}</ul>
-                  <div className="row">
-                    <button className="btn btn-primary btn-small" disabled={!q.complete} onClick={() => void order(q.supplierId)}>Order with my money</button>
-                    <button className="btn btn-small" disabled={!q.complete} onClick={() => onFinance(q.totalCents)}>Need help paying?</button>
-                  </div>
+                  {usable ? (
+                    <>
+                      <div className="row">
+                        <button className="btn btn-primary btn-small" disabled={!q.complete || q.totalCents > usable.maxOrderCents} onClick={() => void orderWithLoan(q.supplierId)}>
+                          Order with my stock loan
+                        </button>
+                        <button className="btn btn-small" disabled={!q.complete} onClick={() => void order(q.supplierId)}>Order with my money</button>
+                      </div>
+                      {q.complete && q.totalCents > usable.maxOrderCents && (
+                        <p className="small" style={{ color: "var(--red)" }}>{usd(q.totalCents - usable.maxOrderCents)} over the loan limit. Lower a quantity above.</p>
+                      )}
+                    </>
+                  ) : (
+                    <div className="row">
+                      <button className="btn btn-primary btn-small" disabled={!q.complete} onClick={() => void order(q.supplierId)}>Order with my money</button>
+                      <button className="btn btn-small" disabled={!q.complete} onClick={() => onFinance(q.totalCents)}>Need help paying?</button>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -240,7 +276,10 @@ function OrdersTable({ orders, name, onChanged }: { orders: Order[]; name: (id: 
             <tr key={o.id}>
               <td>#{o.id}<div className="small muted">{o.orderedOn}</div></td>
               <td>{o.supplierName}<div className="small muted">{o.items.map((i) => `${i.quantity} ${name(i.productId)}`).join(", ")}</div></td>
-              <td className="num">{usd(o.totalCents)}</td>
+              <td className="num">
+                {usd(o.totalCents)}
+                {o.payment.paidBy === "bank" && <div className="small paid-bank">{o.payment.note}</div>}
+              </td>
               <td>
                 {o.status === "received" ? (
                   <span className={`pill ${o.onTime ? "pill-ok" : "pill-reorder_soon"}`}>{o.onTime ? "On time" : `${o.daysLate} day${o.daysLate === 1 ? "" : "s"} late`}</span>

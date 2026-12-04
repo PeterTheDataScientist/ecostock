@@ -4,6 +4,7 @@ dist/
 .env
 *.log
 coverage/
-screenshots/
+/screenshots/
 scripts/voice-samples/*
 !scripts/voice-samples/README.md
+__pycache__/

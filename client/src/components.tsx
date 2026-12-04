@@ -87,6 +87,15 @@ export function Loading({ label = "Loading" }: { label?: string }) {
   );
 }
 
+/** Where a Business Health Profile component comes from: verified by a third party, or typed by the trader. */
+export function EvidenceTag({ evidence, source }: { evidence: "verified" | "self-reported"; source: string }) {
+  return (
+    <span className={`badge ${evidence === "verified" ? "tag-verified" : "tag-self"}`} title={source}>
+      {evidence === "verified" ? "Verified" : "Self-reported"}
+    </span>
+  );
+}
+
 export function SimulatedBanner({ children }: { children: ReactNode }) {
   return (
     <div className="banner-sim" role="note">

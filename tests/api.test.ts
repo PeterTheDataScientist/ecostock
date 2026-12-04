@@ -638,3 +638,114 @@ describe("visitor key behind Render and Cloudflare", () => {
     expect(visitorKey({ headers: {}, ip: "10.0.0.1" })).toBe("10.0.0.1");
   });
 });
+
+describe("stock loan pays the supplier (simulated)", () => {
+  /** Assess $300 with $100 own money, send it and accept the simulated offer. */
+  async function acceptedLoan() {
+    const assessed = (await api().post("/api/financing/assess").send({ orderTotalCents: 30000, ownContributionCents: 10000, consent: true, language: "en" }).expect(200)).body;
+    const sent = (await api().post(`/api/financing/${assessed.id}/submit`).send({ agreeTerms: true }).expect(200)).body;
+    expect(sent.lender.decision).toBe("approved");
+    await api().post(`/api/financing/${assessed.id}/accept`).expect(200);
+    return { id: assessed.id as number, approvedCents: sent.lender.approvedCents as number };
+  }
+  const order = (items: { productId: string; quantity: number }[], financingId?: number) =>
+    api().post("/api/orders").send({ supplierId: "supplier-a", items, financingId });
+
+  it("sends the restock order with the loan, paid to the supplier by the bank, once", async () => {
+    const loan = await acceptedLoan();
+    expect(loan.approvedCents).toBe(20000);
+    const res = await order([{ productId: "sugar-2kg", quantity: 20 }], loan.id).expect(201);
+    // 20 x $2.25 plus $5.00 delivery from Mutapa.
+    expect(res.body.totalCents).toBe(5000);
+    expect(res.body.payment).toEqual({ paidBy: "bank", note: "Paid to supplier by Demo Partner Bank (simulated)", bankPaysCents: 5000, traderPaysCents: 0 });
+    const again = await order([{ productId: "salt-1kg", quantity: 10 }], loan.id).expect(409);
+    expect(again.body.error).toMatch(/one order/);
+    const active = (await api().get("/api/financing/active").expect(200)).body;
+    expect(active.maxOrderCents).toBe(30000);
+    expect(active.order).toMatchObject({ id: res.body.id, supplierName: "Mutapa Wholesale (sample)", payment: { note: "Paid to supplier by Demo Partner Bank (simulated)" } });
+    const listed = (await api().get("/api/orders").expect(200)).body as { id: number; payment: { paidBy: string } }[];
+    expect(listed.find((o) => o.id === res.body.id)!.payment.paidBy).toBe("bank");
+    expect(listed.find((o) => o.id !== res.body.id)!.payment.paidBy).toBe("trader");
+  });
+
+  it("refuses an order above the approved amount plus the trader's own money, and still allows a smaller one", async () => {
+    const loan = await acceptedLoan();
+    // 150 x $2.25 = $337.50, delivered free: over the $300.00 limit.
+    const res = await order([{ productId: "sugar-2kg", quantity: 150 }], loan.id).expect(422);
+    expect(res.body.error).toMatch(/covers at most \$300\.00/);
+    expect((await api().get("/api/financing/active").expect(200)).body.order).toBeNull();
+    // 100 x $2.25 = $225.00: the bank pays its $200.00, the trader adds $25.00.
+    const ok = await order([{ productId: "sugar-2kg", quantity: 100 }], loan.id).expect(201);
+    expect(ok.body.payment).toMatchObject({ bankPaysCents: 20000, traderPaysCents: 2500 });
+  });
+
+  it("refuses a loan that was not accepted, or does not exist", async () => {
+    const assessed = (await api().post("/api/financing/assess").send({ orderTotalCents: 30000, ownContributionCents: 10000, consent: true }).expect(200)).body;
+    await api().post(`/api/financing/${assessed.id}/submit`).send({ agreeTerms: true }).expect(200);
+    expect((await order([{ productId: "sugar-2kg", quantity: 20 }], assessed.id).expect(422)).body.error).toMatch(/not been accepted/);
+    await order([{ productId: "sugar-2kg", quantity: 20 }], 99999).expect(422);
+  });
+
+  it("lets only one of two orders sent at the same moment use the loan", async () => {
+    const loan = await acceptedLoan();
+    const results = await Promise.all([order([{ productId: "sugar-2kg", quantity: 20 }], loan.id), order([{ productId: "rice-2kg", quantity: 10 }], loan.id)]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  });
+
+  it("receives a stock-loan order like any other", async () => {
+    const loan = await acceptedLoan();
+    const before = await stockOf("sugar-2kg");
+    const placed = (await order([{ productId: "sugar-2kg", quantity: 20 }], loan.id).expect(201)).body;
+    await api().post(`/api/orders/${placed.id}/receive`).send({ rating: 5 }).expect(200);
+    expect(await stockOf("sugar-2kg")).toBe(before + 20);
+    expect((await api().get("/api/financing/active").expect(200)).body.order.status).toBe("received");
+  });
+});
+
+describe("Partner view (simulated, one sample shop)", () => {
+  it("shows the bank nothing without consent", async () => {
+    const view = (await api().get("/api/partner-view").expect(200)).body;
+    expect(view).toMatchObject({ simulated: true, scope: "one sample shop", consented: false, profile: null, application: null, repayment: null, econet: null });
+    expect(view.lenderName).toMatch(/fictional/);
+  });
+
+  it("shows the profile, the application, repayments, consent history and the value to Econet once the trader agrees", async () => {
+    const assessed = (await api().post("/api/financing/assess").send({ orderTotalCents: 30000, ownContributionCents: 10000, consent: true }).expect(200)).body;
+    await api().post(`/api/financing/${assessed.id}/submit`).send({ agreeTerms: true }).expect(200);
+    await api().post(`/api/financing/${assessed.id}/accept`).expect(200);
+    const placed = (await api().post("/api/orders").send({ supplierId: "supplier-a", items: [{ productId: "sugar-2kg", quantity: 20 }], financingId: assessed.id }).expect(201)).body;
+    await api().post(`/api/financing/${assessed.id}/repay`).expect(200);
+
+    const view = (await api().get("/api/partner-view").expect(200)).body;
+    expect(view.consented).toBe(true);
+    expect(view.consentHistory.some((c: { scope: string; granted: boolean }) => c.scope === "share_profile_with_lender" && c.granted)).toBe(true);
+    expect(view.profile.components.every((c: { evidence: string }) => c.evidence === "verified" || c.evidence === "self-reported")).toBe(true);
+    expect(view.application).toMatchObject({ id: assessed.id, status: "accepted", requestedCents: 20000, approvedCents: 20000, decision: "approved", weeks: 6 });
+    expect(view.repayment).toMatchObject({ made: 1, onTime: 1, late: 0, order: { id: placed.id } });
+    expect(view.econet.stockFinancedCents).toBe(5000);
+    expect(view.econet).toMatchObject({ financedOrders: 1, repaymentsMade: 1, repaymentsOnTime: 1 });
+    expect(view.econet.ecocashSharePct).toBeGreaterThan(0);
+    expect(view.econet.ecocashSharePct).toBeLessThan(100);
+    expect(view.econet.ecocashPerWeekCents).toBeGreaterThan(0);
+  });
+
+  it("stops showing the bank anything once the trader withdraws consent on My data", async () => {
+    await api().post("/api/financing/assess").send({ orderTotalCents: 30000, ownContributionCents: 10000, consent: true }).expect(200);
+    expect((await api().get("/api/partner-view").expect(200)).body.consented).toBe(true);
+    await api().post("/api/consents").send({ scope: "share_profile_with_lender", granted: false }).expect(200);
+    const view = (await api().get("/api/partner-view").expect(200)).body;
+    expect(view).toMatchObject({ consented: false, profile: null, application: null, repayment: null, econet: null });
+  });
+
+  it("labels every profile component verified or self-reported, and tells the bank to weigh verified data more", async () => {
+    const p = (await api().get("/api/health-profile").expect(200)).body;
+    const byKey = Object.fromEntries((p.components as { key: string; evidence: string }[]).map((c) => [c.key, c.evidence]));
+    expect(byKey).toMatchObject({ consistency: "self-reported", profitability: "self-reported", deliveries: "verified" });
+    expect(p.verifiedWeightPct).toBeGreaterThan(0);
+    expect(p.disclaimer).toMatch(/verified data more weight/);
+    await api().post("/api/consents").send({ scope: "ecocash_history", granted: true }).expect(200);
+    const withEco = (await api().get("/api/health-profile").expect(200)).body;
+    expect(withEco.components.find((c: { key: string }) => c.key === "ecocash").evidence).toBe("verified");
+    expect(withEco.verifiedWeightPct).toBeGreaterThan(p.verifiedWeightPct);
+  });
+});

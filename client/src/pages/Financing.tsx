@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, usd, type ActiveLoan, type Assessment, type LenderResponse, type Recommendation } from "../api";
 import type { PageId } from "../App";
-import { Card, ErrorBox, Loading, Meter, SimulatedBanner, SourceTag, useLoad } from "../components";
+import { Card, ErrorBox, EvidenceTag, Loading, Meter, SimulatedBanner, SourceTag, useLoad } from "../components";
 
 const REC_LABEL: Record<Recommendation, string> = {
   apply: "Affordable: you can apply",
@@ -118,7 +118,7 @@ export function FinancingPage({ presetTotalCents, go }: { presetTotalCents: numb
         <div className="flow-step"><strong>4</strong>You repay fixed weekly amounts. No automatic deductions.</div>
       </div>
 
-      {active.data && <LoanTracker loan={active.data} onChanged={() => { void active.reload(); void profile.reload(); }} />}
+      {active.data && <LoanTracker loan={active.data} go={go} onChanged={() => { void active.reload(); void profile.reload(); }} />}
 
       <div className="grid-2">
         <Card title="Business Health Profile">
@@ -133,13 +133,14 @@ export function FinancingPage({ presetTotalCents, go }: { presetTotalCents: numb
               <ul className="components">
                 {profile.data.components.map((c) => (
                   <li key={c.key}>
-                    <span className="small"><strong>{c.label}</strong></span>
+                    <span className="small"><strong>{c.label}</strong> <EvidenceTag evidence={c.evidence} source={c.source} /></span>
                     <Meter value={c.score} label={c.label} />
                     <span className="small num">{c.score}</span>
-                    <span className="detail">{c.detail}</span>
+                    <span className="detail">{c.detail} Source: {c.source}.</span>
                   </li>
                 ))}
               </ul>
+              <p className="small"><strong>{profile.data.verifiedWeightPct}%</strong> of this score rests on verified data; the rest is self-reported.</p>
               <p className="small muted">{profile.data.ecocashIncluded ? "EcoCash history is included because you allowed it." : "Built from your shop records only. EcoCash history is optional."} {profile.data.disclaimer}</p>
             </>
           )}
@@ -264,7 +265,7 @@ export function FinancingPage({ presetTotalCents, go }: { presetTotalCents: numb
   );
 }
 
-function LoanTracker({ loan, onChanged }: { loan: ActiveLoan; onChanged: () => void }) {
+function LoanTracker({ loan, go, onChanged }: { loan: ActiveLoan; go: (id: PageId) => void; onChanged: () => void }) {
   const [message, setMessage] = useState("");
   const [reply, setReply] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -295,6 +296,30 @@ function LoanTracker({ loan, onChanged }: { loan: ActiveLoan; onChanged: () => v
       <div className="stats">
         <div className="stat"><span className="stat-label">Still to repay</span><strong className="stat-value">{usd(loan.balanceCents)}</strong><span className="stat-hint">of {usd(loan.totalCents)}</span></div>
         <div className="stat"><span className="stat-label">Next instalment</span><strong className="stat-value">{loan.nextDue ? usd(loan.nextDue.amountCents) : "Paid"}</strong><span className="stat-hint">{loan.nextDue ? `due ${loan.nextDue.dueOn}` : "All done"}</span></div>
+      </div>
+      <div className="card" style={{ margin: "10px 0", background: "#fbfdfc" }}>
+        {loan.order ? (
+          <>
+            <h3>Stock bought with this loan</h3>
+            <p style={{ margin: "4px 0" }}>
+              Order #{loan.order.id} from {loan.order.supplierName}, {usd(loan.order.totalCents)}.{" "}
+              {loan.order.status === "received" ? `Delivered on ${loan.order.receivedOn}.` : `Expected on ${loan.order.expectedOn}; mark it received on Restock when it arrives.`}
+            </p>
+            <p className="paid-bank" style={{ margin: "4px 0" }}>
+              {loan.order.payment.note}: the bank paid {usd(loan.order.payment.bankPaysCents)}
+              {loan.order.payment.traderPaysCents > 0 ? ` and you added ${usd(loan.order.payment.traderPaysCents)}` : ""}.
+            </p>
+          </>
+        ) : (
+          <>
+            <h3>Use your stock loan</h3>
+            <p className="small" style={{ margin: "4px 0 8px" }}>
+              Stock loans buy stock, not cash. The bank pays your supplier directly for one order of up to {usd(loan.maxOrderCents)}: {usd(loan.approvedCents)} from the bank plus
+              your own {usd(loan.ownContributionCents)}.
+            </p>
+            <button className="btn btn-primary" onClick={() => go("restock")}>Send my order to the supplier, paid by the bank</button>
+          </>
+        )}
       </div>
       <div style={{ margin: "10px 0" }}><Meter value={paidPct} label="Repaid so far" progress /></div>
       <table className="table compact">

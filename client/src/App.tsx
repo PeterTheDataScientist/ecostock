@@ -5,6 +5,7 @@ import { DashboardPage } from "./pages/Dashboard";
 import { FinancingPage } from "./pages/Financing";
 import { LearnPage } from "./pages/Learn";
 import { MyDataPage } from "./pages/MyData";
+import { PartnerPage } from "./pages/Partner";
 import { PerformancePage } from "./pages/Performance";
 import { RecordPage } from "./pages/Record";
 import { RestockPage } from "./pages/Restock";
@@ -17,6 +18,7 @@ const PAGES = [
   { id: "restock", label: "Restock" },
   { id: "money", label: "Profit" },
   { id: "finance", label: "Financing" },
+  { id: "partner", label: "Partner view" },
   { id: "learn", label: "Learn" },
   { id: "data", label: "My data" },
 ] as const;
@@ -131,6 +133,7 @@ export function App() {
         )}
         {page === "money" && <PerformancePage go={go} />}
         {page === "finance" && <FinancingPage presetTotalCents={financeTotal} go={go} />}
+        {page === "partner" && <PartnerPage go={go} />}
         {page === "learn" && <LearnPage />}
         {page === "data" && <MyDataPage onReset={() => void reset()} />}
       </main>

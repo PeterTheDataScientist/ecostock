@@ -80,6 +80,13 @@ with sync_playwright() as p:
     page.screenshot(path=f"{OUT}/5-supplier-comparison.png", full_page=True)
     page.get_by_role("button", name="Plan my buying").click()
     expect(page.get_by_text("Buy now")).to_be_visible()
+    # Buy the first item (bread) with her own money today; the rest waits for the stock loan below.
+    boxes = page.locator("input[aria-label^='Quantity of ']").all()
+    assert len(boxes) >= 2, "the sample shop should need at least two products restocked"
+    for box in boxes[1:-1]:
+        box.fill("0")
+    with page.expect_response(lambda r: "/api/suppliers/compare" in r.url):
+        boxes[-1].fill("0")
     page.locator(".quote").filter(has=page.locator(".tag-best")).get_by_role("button", name="Order with my money").click()
     expect(page.get_by_text("placed with")).to_be_visible()
     page.get_by_role("button", name="Mark received").first.click()
@@ -94,12 +101,14 @@ with sync_playwright() as p:
     expect(page.get_by_text("Savings suggestion")).to_be_visible()
     page.screenshot(path=f"{OUT}/6-performance.png", full_page=True)
 
-    # 6. Responsible financing: health profile, consent, costs, schedule, simulated lender, accept, repay
-    page.get_by_role("link", name="Financing").click()
+    # 6. Responsible financing for the rest of the restock order: "Need help paying?" fills in the order total
+    page.get_by_role("link", name="Restock").click()
+    expect(page.get_by_text("Compare 3 sample suppliers")).to_be_visible()
+    page.locator(".quote").filter(has=page.locator(".tag-value")).get_by_role("button", name="Need help paying?").click()
     expect(page.get_by_text("SIMULATION", exact=True)).to_be_visible()
     expect(page.get_by_text("Business Health Profile").first).to_be_visible()
-    page.get_by_label("Stock order total ($)").fill("300")
-    page.get_by_label("Your own money towards it ($)").fill("100")
+    expect(page.get_by_text("Verified").first).to_be_visible()
+    expect(page.get_by_text("Self-reported").first).to_be_visible()
     page.get_by_role("button", name="Check affordability").click()
     expect(page.get_by_text("Consent needed")).to_be_visible()
     page.get_by_label("I agree to share my Business Health Profile").check()
@@ -115,7 +124,33 @@ with sync_playwright() as p:
     expect(page.get_by_text("Your stock loan (simulated)")).to_be_visible()
     page.get_by_role("button", name="Record a repayment (simulation)").click()
     expect(page.get_by_text("Paid", exact=True).first).to_be_visible()
+
+    # Stock loans, not cash loans: the bank pays the supplier for the restock order
+    page.get_by_role("button", name="Send my order to the supplier, paid by the bank").click()
+    expect(page.get_by_text("Paying with your stock loan (simulated).")).to_be_visible()
+    page.locator(".quote").filter(has=page.locator(".tag-value")).get_by_role("button", name="Order with my stock loan").click()
+    expect(page.get_by_role("status").filter(has_text="Paid to supplier by Demo Partner Bank (simulated)")).to_be_visible()
+    expect(page.locator(".paid-bank").first).to_have_text("Paid to supplier by Demo Partner Bank (simulated)")
+    page.screenshot(path=f"{OUT}/8-financed-order.png", full_page=True)
+    page.get_by_role("button", name="Mark received").first.click()
+    page.get_by_role("button", name="Save delivery").click()
+    expect(page.get_by_role("button", name="Mark received")).to_have_count(0)
+    page.get_by_role("link", name="Financing").click()
+    expect(page.get_by_text("Stock bought with this loan")).to_be_visible()
+    expect(page.get_by_text("Paid to supplier by Demo Partner Bank (simulated): the bank paid")).to_be_visible()
     page.screenshot(path=f"{OUT}/8-financing-tracker.png", full_page=True)
+
+    # Partner view: what the bank receives with consent, and the value to Econet
+    page.get_by_role("link", name="Partner view").click()
+    expect(page.get_by_text("SIMULATION", exact=True)).to_be_visible()
+    expect(page.get_by_text("Partner view: what the bank receives")).to_be_visible()
+    expect(page.get_by_text("Value to Econet (one sample shop)")).to_be_visible()
+    expect(page.get_by_text("EcoCash share of takings")).to_be_visible()
+    expect(page.get_by_text("Offer accepted by the trader")).to_be_visible()
+    expect(page.get_by_text("1 of 1")).to_be_visible()
+    expect(page.get_by_text("Verified").first).to_be_visible()
+    expect(page.get_by_text("Paid to supplier by Demo Partner Bank (simulated).")).to_be_visible()
+    page.screenshot(path=f"{OUT}/8-partner-view.png", full_page=True)
 
     # Learn
     page.get_by_role("link", name="Learn").click()
@@ -161,4 +196,4 @@ with sync_playwright() as p:
     if errors:
         print("Console errors:", errors)
         sys.exit(1)
-    print("E2E smoke passed: all seven priorities plus offline, learning and privacy exercised")
+    print("E2E smoke passed: all seven priorities plus the financed order, the Partner view, offline, learning and privacy exercised")

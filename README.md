@@ -33,18 +33,23 @@ Our seven hackathon priorities, in order:
 | 3 | **Inventory auto-update** | Confirmed records change stock in one database transaction: sales and damage take stock out, purchases and customer returns put it back. Stock can never go below zero, a double tap or an offline re-sync cannot record twice, and purchases update the cost price by weighted average. A stock count corrects the shelf and records the difference. |
 | 4 | **Stock predictions** | Days of stock left, when to order and how much, rounded to full packs. It learns which weekdays are busy (Friday and Saturday in the sample shop) and explains every number behind a "Why?" button. |
 | 5 | **Supplier comparison** | Three sample wholesalers priced for the recommended order, with delivery fees, free-delivery thresholds, missing items and delivery time. Reliability comes from the trader's own deliveries: on time, complete, and her star rating. EcoStock shows the cheapest and the best value (price, reliability and speed together), and flags suppliers that are not verified. A purchasing budget buys the most urgent items first when money is short. Deliveries record what actually arrived, and sell-through shows how fast each delivery sold. |
-| 6 | **Responsible stock financing (simulated)** | A Business Health Profile built from the shop's own records (works for cash-only traders; EcoCash history is optional). With consent, EcoStock shows the fee, the total to repay, the true cost per month and per year, and every dated weekly instalment. It counts existing debts and running costs, and recommends a smaller loan, saving first, or not borrowing when that is safer. The trader confirms she has read the costs before anything is sent. A fictional partner bank then approves, approves a smaller amount, or refers to a person. After acceptance: balance, next instalment, reminders, repayments and a help or dispute form. No automatic deductions, no stacked loans. |
+| 6 | **Responsible stock financing (simulated)** | A Business Health Profile built from the shop's own records (works for cash-only traders; EcoCash history is optional). With consent, EcoStock shows the fee, the total to repay, the true cost per month and per year, and every dated weekly instalment. It counts existing debts and running costs, and recommends a smaller loan, saving first, or not borrowing when that is safer. The trader confirms she has read the costs before anything is sent. A fictional partner bank then approves, approves a smaller amount, or refers to a person. After acceptance the trader sends her restock order with the loan and **the bank pays the supplier directly** (stock loans, not cash loans): one order per loan, costing at most the approved amount plus her own contribution. Then: balance, next instalment, reminders, repayments and a help or dispute form. No automatic deductions, no stacked loans. Every profile component is labelled **verified** (EcoCash receipts, supplier-confirmed deliveries) or **self-reported** (typed records), and the profile tells the bank to weigh verified data more. |
 | 7 | **Business performance** | Sales, profit on goods and margin, running costs by category, damaged stock, estimated net profit, cash left after buying stock, profit, turnover and days of cover for each product, slow movers, and a weekly savings suggestion. |
 
 Also included:
 
 - **Works offline and on low data.** The app installs to the home screen and opens with no connection. Records are read on the phone by the same rule-based reader the server uses, saved in an outbox, and sent when the connection returns. Photos are shrunk before upload and voice notes are capped at 45 seconds.
 - **Business education.** Six short lessons (margin, turnover, reordering, separating shop money, pricing, borrowing safely), each with a Shona line, and "explain a word" answered by CAIMEx in English or Shona, with a glossary when offline.
-- **Privacy control.** Consent switches with a full history, and a download of everything recorded (CSV for Excel, or JSON).
+- **Partner view (simulated).** What the partner bank would receive, and only with consent: the Business Health Profile with its evidence labels, the application, consent history and repayment status. A "Value to Econet" panel, computed from the records of one sample shop (no other traders are invented), shows the EcoCash share of takings, EcoCash takings per week, stock financed and repayments made on time.
+- **Privacy control.** Consent switches with a full history, and a download of everything recorded (CSV for Excel, or JSON). Withdrawing consent on My data empties the Partner view at once.
 
 | Record by text or voice | Supplier comparison | Responsible financing |
 |---|---|---|
 | ![Record](docs/screenshots/2-record-draft.png) | ![Suppliers](docs/screenshots/5-supplier-comparison.png) | ![Financing](docs/screenshots/7-financing-check.png) |
+
+| Order paid by the bank | Loan tracker | Partner view |
+|---|---|---|
+| ![Order with my stock loan](docs/screenshots/8-financed-order.png) | ![Loan tracker](docs/screenshots/8-financing-tracker.png) | ![Partner view](docs/screenshots/8-partner-view.png) |
 
 | Stock predictions | Business performance | Offline outbox |
 |---|---|---|
@@ -97,7 +102,9 @@ Typical times: 2 to 4 seconds to read a message (up to 7.6 for the long whole-da
 - **Affordable by design**: the weekly instalment must stay under 35% of the cash left each week after running costs and existing debts (including any active EcoStock-arranged loan). Otherwise EcoStock suggests a smaller amount, saving first, or not borrowing.
 - **Honest cost of credit**: a flat 5% fee repaid weekly over 6 weeks is about 7% a month in true terms, and EcoStock shows that figure, not just "5%".
 - **No automatic deductions**: repayments are fixed weekly amounts through authorised channels (an EcoCash merchant payment or a bank transfer).
-- **Clearly simulated**: every financing screen carries a SIMULATION banner and names the lender as fictional. Under the RBZ 2026 Monetary Policy Statement (paragraph 255(iii)), nano loans offered through mobile money must be underwritten by a registered bank. In a real launch EcoStock prepares the evidence and a partner bank decides and pays the supplier directly.
+- **Stock, not cash**: a stock loan pays the supplier directly for one restock order, capped at the approved amount plus the trader's own contribution, so the money cannot leak into other spending. The order and the tracker say "Paid to supplier by Demo Partner Bank (simulated)".
+- **Verified versus self-reported**: every part of the Business Health Profile says where its evidence comes from, and the profile shows how much of the score rests on verified data. A bank should weigh EcoCash receipts and supplier-confirmed deliveries more than typed records.
+- **Clearly simulated**: every financing screen and the Partner view carry a SIMULATION banner and names the lender as fictional. Under the RBZ 2026 Monetary Policy Statement (paragraph 255(iii)), nano loans offered through mobile money must be underwritten by a registered bank. In a real launch EcoStock prepares the evidence and a partner bank decides and pays the supplier directly.
 - **Consent first and recorded**: every consent change is a new row, visible on My data, and nothing is shared without it.
 - **Your data is yours**: one tap downloads everything. Spreadsheet formulas in exports are neutralised (CSV injection).
 - **Secrets stay out of code**: the CAIMEx key lives in environment settings, is never logged and never reaches the browser.
@@ -190,12 +197,16 @@ The API tests use an in-memory database and a fake CAIMEx, and cover: CAIMEx out
 
 ## For judges: try it in three minutes
 
-1. **Record**: tap the example "Ndatengesa mafuta mashanu, bread gumi neEcoCash", check the lines, **Confirm and save**. Try "Ndatenga shuga 20 pa $2.25 each kubva kuMutapa, transport $4" too, or **Scan a receipt**. (Voice notes need a CAIMEx tier with speech to text; see How CAIMEx is used.)
+Open https://ecostock-9hbu.onrender.com. The whole story, from a sale to a bank-paid stock order, takes about three minutes:
+
+1. **Record**: tap the example "Ndatengesa mafuta mashanu, bread gumi neEcoCash", check the lines (note "Safety check: EcoStock"), **Confirm and save**. Try "Ndatenga shuga 20 pa $2.25 each kubva kuMutapa, transport $4" too, or **Scan a receipt**. (Voice notes need a CAIMEx tier with speech to text; see How CAIMEx is used.)
 2. **Dashboard**: today's sales and profit move, and the payment split shows EcoCash.
 3. **Stock**: open **Why?** on cooking oil to see every number behind the advice.
-4. **Restock**: compare the suppliers (cheapest is not always best value), try a $100 **purchasing budget**, order, then **Mark received** with a rating.
-5. **Profit**: switch to the last 4 weeks to see margins, costs and a savings suggestion.
-6. **Financing**: order total $300, own money $100, tick consent, choose Shona, **Check affordability**. Read the true cost and dates, confirm you have read them, send, accept, then record a repayment. Try "other debts" of $80 a week to see EcoStock advise a smaller loan.
+4. **Restock**: compare the suppliers (cheapest is not always best value) and try a $100 **purchasing budget**. Then press **Need help paying?** on the **Best value** card: Financing opens with that order total and a third of it as your own money.
+5. **Financing**: see which profile parts are **Verified** and which **Self-reported**, tick consent, choose Shona, **Check affordability**. Standard wording appears at once and the CAIMEx Shona wording replaces it when ready. Confirm you have read the true cost and dates, send, and accept the simulated offer.
+6. **Stock loans, not cash loans**: press **Send my order to the supplier, paid by the bank**, then **Order with my stock loan** on the same Best value card. The order shows "Paid to supplier by Demo Partner Bank (simulated)" with the bank's share and yours. **Mark received** when it arrives, and record a repayment on the tracker.
+7. **Partner view**: what the bank receives with consent (profile, application, consent history, repayment status) and the value to Econet for this one sample shop. Withdraw consent on **My data** and the Partner view empties.
+8. **Profit**: switch to the last 4 weeks to see margins, costs and a savings suggestion. On Financing, try "other debts" of $80 a week to see EcoStock advise a smaller loan.
 
 ## API
 
@@ -212,12 +223,13 @@ The API tests use an in-memory database and a fake CAIMEx, and cover: CAIMEx out
 | GET | `/api/forecast` | Stock prediction for every product |
 | GET | `/api/suppliers`, `/api/suppliers/recommended` | Suppliers with reliability; recommended order priced at each |
 | POST | `/api/suppliers/compare`, `/api/restock/plan` | Price any basket; plan within a budget |
-| GET / POST | `/api/orders`, `/api/orders/:id/receive` | Orders with delivery tracking; receive with quantities and rating |
+| GET / POST | `/api/orders`, `/api/orders/:id/receive` | Orders with delivery tracking and how each was paid; receive with quantities and rating. `POST /api/orders` with `financingId` pays with an accepted stock loan: at most the approved amount plus own contribution, one order per loan |
 | GET | `/api/performance?days=7\|28` | Business performance |
-| GET | `/api/health-profile` | Business Health Profile |
+| GET | `/api/health-profile` | Business Health Profile, each part labelled verified or self-reported |
 | POST | `/api/financing/assess`, `/:id/submit`, `/:id/accept`, `/:id/withdraw`, `/:id/repay`, `/:id/help` | Simulated financing journey |
 | POST | `/api/financing/:id/explain` | CAIMEx wording for an assessment (`{ language? }`), replacing the standard wording |
-| GET | `/api/financing/active` | Active simulated loan with reminders |
+| GET | `/api/financing/active` | Active simulated loan with reminders, the order limit and the order it paid for |
+| GET | `/api/partner-view` | What the partner bank receives with consent, and the value to Econet (one sample shop, simulated) |
 | GET / POST | `/api/consents` | Consent state and history |
 | GET | `/api/export?format=csv` | Download all records |
 | GET / POST | `/api/learn`, `/api/learn/explain` | Lessons and word explanations |
