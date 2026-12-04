@@ -1,36 +1,42 @@
 import { useEffect, useState } from "react";
-import { api, usd, type SupplierComparison } from "../api";
-import { Card, ErrorBox, Loading, useLoad } from "../components";
-import { CATALOG_BY_ID, SUPPLIERS_BY_ID } from "../../../shared/catalog";
+import { api, usd, type BudgetPlan, type Order, type Product, type SupplierComparison } from "../api";
+import { Card, ErrorBox, Loading, Stars, pct, useLoad } from "../components";
 
-interface BasketLine {
-  productId: string;
-  quantity: number;
-}
+type Basket = { productId: string; quantity: number }[];
 
-export function RestockPage({ onFinance, onStockChanged }: { onFinance: (totalCents: number) => void; onStockChanged: () => void }) {
-  const rec = useLoad(() => api.recommended());
-  const orders = useLoad(() => api.orders());
-  const [basket, setBasket] = useState<BasketLine[]>([]);
+export function RestockPage({ onFinance }: { onFinance: (totalCents: number) => void }) {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [basket, setBasket] = useState<Basket>([]);
   const [comparison, setComparison] = useState<SupplierComparison | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const orders = useLoad(() => api.orders());
+  const name = (id: string) => products.find((p) => p.id === id)?.name ?? id;
+
+  async function loadRecommended() {
+    setLoading(true);
+    setError(null);
+    try {
+      const [rec, prods] = await Promise.all([api.recommended(), api.products()]);
+      setProducts(prods);
+      setBasket(rec.basket);
+      setComparison(rec.comparison);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    if (rec.data) {
-      setBasket(rec.data.basket);
-      setComparison(rec.data.comparison);
-    }
-  }, [rec.data]);
+    void loadRecommended();
+  }, []);
 
-  async function reprice(next: BasketLine[]) {
+  async function recompare(next: Basket) {
     setBasket(next);
     const items = next.filter((b) => b.quantity > 0);
-    if (items.length === 0) {
-      setComparison(null);
-      return;
-    }
+    if (!items.length) return setComparison(null);
     try {
       setComparison(await api.compare(items));
     } catch (e) {
@@ -39,158 +45,239 @@ export function RestockPage({ onFinance, onStockChanged }: { onFinance: (totalCe
   }
 
   async function order(supplierId: string) {
-    setBusy(true);
-    setError(null);
     try {
       const o = await api.placeOrder(supplierId, basket.filter((b) => b.quantity > 0));
-      setMessage(`Order #${o.id} placed with ${SUPPLIERS_BY_ID.get(supplierId)?.name} for ${usd(o.totalCents)}.`);
+      setNote(`Order #${o.id} placed with ${o.supplierName ?? supplierId} for ${usd(o.totalCents)}. Expected on ${o.expectedOn}. Mark it received below when it arrives.`);
       void orders.reload();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function receive(id: number) {
-    setError(null);
-    try {
-      await api.receiveOrder(id);
-      setMessage(`Order #${id} delivered. Stock updated.`);
-      void orders.reload();
-      void rec.reload();
-      onStockChanged();
     } catch (e) {
       setError((e as Error).message);
     }
   }
 
-  if (rec.loading && !rec.data) return <Loading label="Working out what to order" />;
-  if (rec.error) return <ErrorBox message={rec.error} onRetry={rec.reload} />;
-
-  const best = comparison?.quotes.find((q) => q.supplierId === comparison.bestSupplierId) ?? null;
+  if (loading) return <Loading label="Working out what to reorder" />;
 
   return (
     <div className="stack">
-      {error && <ErrorBox message={error} />}
-      {message && <div className="alert alert-success" role="status">{message}</div>}
+      {error && <ErrorBox message={error} onRetry={() => void loadRecommended()} />}
+      {note && <div className="alert alert-success" role="status">{note}</div>}
 
-      <Card title="What to order">
+      <Card title="What to reorder">
         {basket.length === 0 ? (
-          <p className="muted">Nothing needs ordering right now. Your stock covers the coming days.</p>
+          <p className="muted">Nothing needs ordering right now.</p>
         ) : (
           <>
-            <p className="muted">Suggested from your sales and delivery times, rounded up to full packs. Change any quantity to re-price.</p>
-            <table className="table compact">
-              <thead>
-                <tr>
-                  <th>Product</th>
-                  <th className="num">Quantity</th>
-                  <th className="num">Pack size</th>
-                </tr>
-              </thead>
-              <tbody>
-                {basket.map((b) => {
-                  const p = CATALOG_BY_ID.get(b.productId);
-                  return (
+            <p className="muted small">From the stock predictions. Change any number and the supplier prices update.</p>
+            <div className="table-wrap">
+              <table className="table compact">
+                <thead>
+                  <tr><th>Product</th><th className="num">Quantity</th></tr>
+                </thead>
+                <tbody>
+                  {basket.map((b, i) => (
                     <tr key={b.productId}>
-                      <td>{p?.name ?? b.productId}</td>
+                      <td>{name(b.productId)}</td>
                       <td className="num">
-                        <input
-                          className="qty"
-                          type="number"
-                          min={0}
-                          step={p?.packSize ?? 1}
-                          aria-label={`Order quantity for ${p?.name}`}
-                          value={b.quantity}
-                          onChange={(e) =>
-                            void reprice(basket.map((x) => (x.productId === b.productId ? { ...x, quantity: Math.max(0, Math.floor(Number(e.target.value) || 0)) } : x)))
-                          }
-                        />
+                        <input className="qty" type="number" min={0} max={1000} value={b.quantity} aria-label={`Quantity of ${name(b.productId)}`}
+                          onChange={(e) => void recompare(basket.map((x, j) => (j === i ? { ...x, quantity: Math.max(0, Math.min(1000, Number(e.target.value) || 0)) } : x)))} />
                       </td>
-                      <td className="num">{p?.packSize}</td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
       </Card>
 
       {comparison && (
-        <Card title="Compare suppliers">
-          {best && comparison.savingCents > 0 && (
-            <p className="alert alert-success">
-              <strong>{best.supplierName}</strong> is cheapest for the full order, saving {usd(comparison.savingCents)} against the dearest option.
-            </p>
-          )}
+        <Card title="Compare 3 sample suppliers">
+          <p className="muted small">
+            Total cost includes delivery. "Best value" also weighs reliability from your past deliveries (on time, complete, your rating) and delivery speed.
+            {comparison.savingCents > 0 && <> Choosing the cheapest saves <strong>{usd(comparison.savingCents)}</strong> on this order.</>}
+          </p>
           <div className="quotes">
-            {comparison.quotes.map((q) => (
-              <div key={q.supplierId} className={`quote ${q.supplierId === comparison.bestSupplierId ? "quote-best" : ""} ${q.complete ? "" : "quote-incomplete"}`}>
-                {q.supplierId === comparison.bestSupplierId && <span className="badge badge-ai">Best price</span>}
-                <h3>{q.supplierName}</h3>
-                <p className="muted small">{q.area} · delivery in {q.leadTimeDays} {q.leadTimeDays === 1 ? "day" : "days"}</p>
-                <dl className="kv">
-                  <dt>Goods</dt>
-                  <dd>{usd(q.subtotalCents)}</dd>
-                  <dt>Delivery</dt>
-                  <dd>{q.deliveryCents === 0 ? "Free" : usd(q.deliveryCents)}</dd>
-                  <dt>Total</dt>
-                  <dd><strong>{usd(q.totalCents)}</strong></dd>
-                </dl>
-                {q.missing.length > 0 && (
-                  <p className="alert alert-warn small">Does not stock: {q.missing.map((m) => CATALOG_BY_ID.get(m)?.name ?? m).join(", ")}</p>
-                )}
-                <div className="row">
-                  <button className="btn btn-primary btn-small" disabled={!q.complete || busy} onClick={() => void order(q.supplierId)}>
-                    Order here
-                  </button>
-                  <button className="btn btn-small" disabled={!q.complete} onClick={() => onFinance(q.totalCents)}>
-                    Finance this
-                  </button>
+            {comparison.quotes.map((q) => {
+              const isBest = q.supplierId === comparison.bestSupplierId;
+              const isValue = q.supplierId === comparison.bestValueSupplierId;
+              const p = q.performance;
+              return (
+                <div key={q.supplierId} className={`quote ${isBest || isValue ? "quote-best" : ""} ${q.complete ? "" : "quote-incomplete"}`}>
+                  <h3>{q.supplierName}</h3>
+                  <div className="tag-row">
+                    {isBest && <span className="badge tag-best">Cheapest</span>}
+                    {isValue && <span className="badge tag-value">Best value</span>}
+                    <span className={`badge ${q.verified ? "tag-verified" : "tag-unverified"}`}>{q.verified ? "Verified business" : "Not verified"}</span>
+                  </div>
+                  <p className="small muted">{q.profile}</p>
+                  <dl className="kv">
+                    <dt>Goods</dt><dd>{usd(q.subtotalCents)}</dd>
+                    <dt>Delivery</dt><dd>{q.deliveryCents === 0 ? "Free" : usd(q.deliveryCents)}</dd>
+                    <dt><strong>Total</strong></dt><dd><strong>{usd(q.totalCents)}</strong></dd>
+                    <dt>Arrives in</dt><dd>{q.leadTimeDays} day{q.leadTimeDays === 1 ? "" : "s"}</dd>
+                    <dt>On time</dt><dd>{p && p.deliveries ? `${pct(p.onTimeRate)} of ${p.deliveries}` : "No history"}</dd>
+                    <dt>Order complete</dt><dd>{p && p.deliveries ? pct(p.fillRate) : "No history"}</dd>
+                    <dt>Your rating</dt><dd><Stars value={p?.averageRating ?? null} /></dd>
+                    {q.valueScore !== null && (<><dt>Value score</dt><dd>{q.valueScore}/100</dd></>)}
+                  </dl>
+                  {!q.complete && <p className="small" style={{ color: "var(--red)" }}>Does not stock: {q.missing.map(name).join(", ")}</p>}
+                  <ul className="notes">{q.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+                  <div className="row">
+                    <button className="btn btn-primary btn-small" disabled={!q.complete} onClick={() => void order(q.supplierId)}>Order with my money</button>
+                    <button className="btn btn-small" disabled={!q.complete} onClick={() => onFinance(q.totalCents)}>Need help paying?</button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
-          <p className="muted small">Supplier names and prices are sample data for the demo.</p>
         </Card>
       )}
 
-      <Card title="Orders">
-        {orders.data && orders.data.length > 0 ? (
-          <table className="table compact">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Supplier</th>
-                <th className="num">Total</th>
-                <th>Status</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {orders.data.map((o) => (
-                <tr key={o.id}>
-                  <td>{o.id}</td>
-                  <td>{SUPPLIERS_BY_ID.get(o.supplierId)?.name ?? o.supplierId}</td>
-                  <td className="num">{usd(o.totalCents)}</td>
-                  <td>{o.status === "received" ? "Delivered" : "On the way"}</td>
-                  <td>
-                    {o.status === "placed" && (
-                      <button className="btn btn-small" onClick={() => void receive(o.id)}>
-                        Mark delivered
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">No orders yet.</p>
-        )}
+      <BudgetCard name={name} />
+
+      <Card title="Orders and deliveries" action={<button className="btn btn-small" onClick={() => void orders.reload()}>Refresh</button>}>
+        {orders.loading && !orders.data ? <Loading /> : orders.error ? <ErrorBox message={orders.error} onRetry={orders.reload} /> : <OrdersTable orders={orders.data ?? []} name={name} onChanged={() => { void orders.reload(); void loadRecommended(); }} />}
       </Card>
+    </div>
+  );
+}
+
+function BudgetCard({ name }: { name: (id: string) => string }) {
+  const [budget, setBudget] = useState("100");
+  const [supplierId, setSupplierId] = useState("supplier-a");
+  const [plan, setPlan] = useState<(BudgetPlan & { supplierId: string | null }) | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run() {
+    setError(null);
+    try {
+      setPlan(await api.budgetPlan(Math.round(Number(budget) * 100), supplierId || undefined));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return (
+    <Card title="Purchasing budget">
+      <p className="muted small">Only have a fixed amount? EcoStock buys the items that will run out first and earn the most, in whole packs, and tells you what to leave for later.</p>
+      <div className="form-grid">
+        <div>
+          <label className="label" htmlFor="budget">Money available ($)</label>
+          <input id="budget" type="number" min={0} step={1} value={budget} onChange={(e) => setBudget(e.target.value)} />
+        </div>
+        <div>
+          <label className="label" htmlFor="budget-supplier">Supplier prices</label>
+          <select id="budget-supplier" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+            <option value="supplier-a">Mutapa Wholesale (sample)</option>
+            <option value="supplier-b">Hunyani Cash and Carry (sample)</option>
+            <option value="supplier-c">Zambezi Bulk Traders (sample)</option>
+            <option value="">My usual cost prices</option>
+          </select>
+        </div>
+        <div>
+          <button className="btn btn-primary" onClick={() => void run()}>Plan my buying</button>
+        </div>
+      </div>
+      {error && <ErrorBox message={error} />}
+      {plan && (
+        <div style={{ marginTop: 12 }}>
+          {plan.lines.length === 0 ? (
+            <p className="muted">That budget does not cover a full pack of the most urgent item yet.</p>
+          ) : (
+            <table className="table compact">
+              <thead><tr><th>Buy now</th><th className="num">Qty</th><th className="num">Cost</th><th>Why</th></tr></thead>
+              <tbody>
+                {plan.lines.map((l) => (
+                  <tr key={l.productId}><td>{l.name}</td><td className="num">{l.quantity}</td><td className="num">{usd(l.costCents)}</td><td className="small muted">{l.reason}</td></tr>
+                ))}
+              </tbody>
+              <tfoot><tr><td>Total</td><td /><td className="num">{usd(plan.totalCents)}</td><td className="small">{usd(plan.leftoverCents)} left over</td></tr></tfoot>
+            </table>
+          )}
+          {plan.deferred.length > 0 && (
+            <p className="small muted">Leave for later: {plan.deferred.map((d) => `${d.quantity} ${name(d.productId)}`).join(", ")}.</p>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function OrdersTable({ orders, name, onChanged }: { orders: Order[]; name: (id: string) => string; onChanged: () => void }) {
+  const [receiving, setReceiving] = useState<number | null>(null);
+  const [qty, setQty] = useState<Record<string, number>>({});
+  const [rating, setRating] = useState(5);
+  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  if (!orders.length) return <p className="muted">No orders yet.</p>;
+
+  function open(o: Order) {
+    setReceiving(o.id);
+    setQty(Object.fromEntries(o.items.map((i) => [i.productId, i.quantity])));
+    setRating(5);
+    setFeedback("");
+    setError(null);
+  }
+
+  async function receive(o: Order) {
+    try {
+      await api.receiveOrder(o.id, { items: o.items.map((i) => ({ productId: i.productId, quantity: qty[i.productId] ?? i.quantity })), rating, feedback: feedback || undefined });
+      setReceiving(null);
+      onChanged();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return (
+    <div className="table-wrap">
+      <table className="table compact">
+        <thead>
+          <tr><th>Order</th><th>Supplier</th><th className="num">Total</th><th>Delivery</th><th className="num">Complete</th><th className="num">Sold since</th><th>Rating</th></tr>
+        </thead>
+        <tbody>
+          {orders.map((o) => (
+            <tr key={o.id}>
+              <td>#{o.id}<div className="small muted">{o.orderedOn}</div></td>
+              <td>{o.supplierName}<div className="small muted">{o.items.map((i) => `${i.quantity} ${name(i.productId)}`).join(", ")}</div></td>
+              <td className="num">{usd(o.totalCents)}</td>
+              <td>
+                {o.status === "received" ? (
+                  <span className={`pill ${o.onTime ? "pill-ok" : "pill-reorder_soon"}`}>{o.onTime ? "On time" : `${o.daysLate} day${o.daysLate === 1 ? "" : "s"} late`}</span>
+                ) : receiving === o.id ? (
+                  <div style={{ minWidth: 240 }}>
+                    {o.items.map((i) => (
+                      <div key={i.productId} className="row" style={{ marginTop: 4 }}>
+                        <span className="small" style={{ flex: 1 }}>{name(i.productId)} (ordered {i.quantity})</span>
+                        <input className="qty" type="number" min={0} value={qty[i.productId] ?? i.quantity} aria-label={`Received ${name(i.productId)}`} onChange={(e) => setQty({ ...qty, [i.productId]: Math.max(0, Number(e.target.value) || 0) })} />
+                      </div>
+                    ))}
+                    <label className="label" htmlFor={`rate-${o.id}`}>How was this delivery?</label>
+                    <select id={`rate-${o.id}`} value={rating} onChange={(e) => setRating(Number(e.target.value))}>
+                      {[5, 4, 3, 2, 1].map((r) => <option key={r} value={r}>{"★".repeat(r)} ({r})</option>)}
+                    </select>
+                    <input type="text" placeholder="Comment (optional)" maxLength={300} value={feedback} onChange={(e) => setFeedback(e.target.value)} style={{ marginTop: 6 }} />
+                    <div className="row">
+                      <button className="btn btn-primary btn-small" onClick={() => void receive(o)}>Save delivery</button>
+                      <button className="btn btn-small" onClick={() => setReceiving(null)}>Cancel</button>
+                    </div>
+                    {error && <div className="small" style={{ color: "var(--red)" }}>{error}</div>}
+                  </div>
+                ) : (
+                  <>
+                    <span className={`pill ${o.overdue ? "pill-reorder_now" : "pill-no_sales"}`}>{o.overdue ? "Overdue" : `Due ${o.expectedOn}`}</span>{" "}
+                    <button className="btn btn-small" onClick={() => open(o)}>Mark received</button>
+                  </>
+                )}
+              </td>
+              <td className="num">{o.fillRatePct === null ? "" : `${o.fillRatePct}%`}</td>
+              <td className="num">{o.sellThroughPct === null ? "" : `${o.sellThroughPct}%`}</td>
+              <td>{o.rating ? <Stars value={o.rating} /> : ""}{o.feedback && <div className="small muted">{o.feedback}</div>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="small muted">"Complete" is how much of the order arrived. "Sold since" is the share of the delivered stock already sold (sell-through).</p>
     </div>
   );
 }

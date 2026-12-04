@@ -12,6 +12,8 @@ export interface CatalogProduct {
   unit: string;
   /** Retail price in US cents. */
   priceCents: number;
+  /** Typical wholesale cost in US cents (used for margins until real purchases are recorded). */
+  costCents: number;
   /** Words a trader might say for this product (lower case). */
   synonyms: string[];
   /** Suppliers sell in packs of this size. */
@@ -32,84 +34,91 @@ export const CATALOG: CatalogProduct[] = [
     name: "Cooking oil 2L",
     unit: "bottle",
     priceCents: 450,
+    costCents: 350,
     synonyms: ["mafuta", "mafuta ekubikisa", "cooking oil", "oil"],
     packSize: 6,
     leadTimeDays: 2,
     coverDays: 7,
-    openingStock: 7,
-    typicalDailySales: 3,
+    openingStock: 13,
+    typicalDailySales: 5.5,
   },
   {
     id: "sugar-2kg",
     name: "Sugar 2kg",
     unit: "packet",
     priceCents: 280,
+    costCents: 225,
     synonyms: ["shuga", "sugar"],
     packSize: 10,
     leadTimeDays: 2,
     coverDays: 7,
-    openingStock: 26,
-    typicalDailySales: 2.5,
+    openingStock: 46,
+    typicalDailySales: 4.5,
   },
   {
     id: "bread-loaf",
     name: "Bread loaf",
     unit: "loaf",
     priceCents: 120,
+    costCents: 95,
     synonyms: ["chingwa", "zvingwa", "bread", "loaf", "loaves"],
     packSize: 10,
     leadTimeDays: 1,
     coverDays: 2,
-    openingStock: 18,
-    typicalDailySales: 10,
+    openingStock: 32,
+    typicalDailySales: 18,
   },
   {
     id: "mealie-meal-10kg",
     name: "Mealie meal 10kg",
     unit: "bag",
     priceCents: 750,
+    costCents: 590,
     synonyms: ["upfu", "hupfu", "mealie meal", "mealiemeal", "maize meal"],
     packSize: 2,
     leadTimeDays: 3,
     coverDays: 7,
-    openingStock: 4,
-    typicalDailySales: 1.5,
+    openingStock: 7,
+    typicalDailySales: 2.7,
   },
   {
     id: "rice-2kg",
     name: "Rice 2kg",
     unit: "packet",
     priceCents: 320,
+    costCents: 250,
     synonyms: ["mupunga", "rice"],
     packSize: 10,
     leadTimeDays: 2,
     coverDays: 7,
-    openingStock: 15,
-    typicalDailySales: 1.2,
+    openingStock: 27,
+    typicalDailySales: 2.2,
   },
   {
     id: "bath-soap",
     name: "Bath soap",
     unit: "bar",
     priceCents: 100,
+    costCents: 72,
     synonyms: ["sipo", "soap"],
     packSize: 12,
     leadTimeDays: 2,
     coverDays: 7,
-    openingStock: 30,
-    typicalDailySales: 2,
+    openingStock: 54,
+    typicalDailySales: 3.6,
   },
   {
     id: "salt-1kg",
     name: "Salt 1kg",
     unit: "packet",
     priceCents: 80,
+    costCents: 58,
     synonyms: ["munyu", "salt"],
     packSize: 10,
     leadTimeDays: 2,
     coverDays: 7,
-    openingStock: 20,
-    typicalDailySales: 1,
+    openingStock: 36,
+    typicalDailySales: 1.8,
   },
 ];
 
@@ -119,6 +128,10 @@ export interface Supplier {
   id: string;
   name: string;
   area: string;
+  /** Sample "verified business" flag: registration and address checked by EcoStock (simulated). */
+  verified: boolean;
+  /** Short, factual profile line shown on the supplier card. */
+  profile: string;
   /** Flat delivery fee in cents. */
   deliveryFeeCents: number;
   /** Orders at or above this subtotal are delivered free (null = never). */
@@ -134,6 +147,8 @@ export const SUPPLIERS: Supplier[] = [
     id: "supplier-a",
     name: "Mutapa Wholesale (sample)",
     area: "Chinhoyi town centre",
+    verified: true,
+    profile: "Registered wholesaler, trading since 2015 (sample profile).",
     deliveryFeeCents: 500,
     freeDeliveryOverCents: 20000,
     leadTimeDays: 1,
@@ -151,6 +166,8 @@ export const SUPPLIERS: Supplier[] = [
     id: "supplier-b",
     name: "Hunyani Cash and Carry (sample)",
     area: "Industrial site, 6 km away",
+    verified: true,
+    profile: "Registered cash and carry, delivers twice a week (sample profile).",
     deliveryFeeCents: 300,
     freeDeliveryOverCents: null,
     leadTimeDays: 2,
@@ -167,6 +184,8 @@ export const SUPPLIERS: Supplier[] = [
     id: "supplier-c",
     name: "Zambezi Bulk Traders (sample)",
     area: "Harare, delivered by truck",
+    verified: false,
+    profile: "Not yet verified. Lowest prices, but trucks are shared and often late (sample profile).",
     deliveryFeeCents: 1200,
     freeDeliveryOverCents: 50000,
     leadTimeDays: 3,
@@ -182,6 +201,15 @@ export const SUPPLIERS: Supplier[] = [
 ];
 
 export const SUPPLIERS_BY_ID = new Map(SUPPLIERS.map((s) => [s.id, s]));
+
+export const EXPENSE_CATEGORIES = ["transport", "rent", "electricity", "airtime", "wages", "licence", "other"] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+export const PAYMENT_METHODS = ["cash", "ecocash", "other"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const ADJUSTMENT_REASONS = ["damaged", "expired", "returned", "count"] as const;
+export type AdjustmentReason = (typeof ADJUSTMENT_REASONS)[number];
 
 export function formatUsd(cents: number): string {
   const sign = cents < 0 ? "-" : "";

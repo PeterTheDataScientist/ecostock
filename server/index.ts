@@ -7,7 +7,7 @@ import path from "node:path";
 import { createApp } from "./app";
 import { caimexFromEnv } from "./caimex";
 import { createDb } from "./db/client";
-import { isEmpty, resetAndSeed } from "./db/seed";
+import { isEmpty, refreshIfStale, resetAndSeed } from "./db/seed";
 
 if (fs.existsSync(".env")) {
   try {
@@ -21,6 +21,16 @@ const dbHandle = await createDb({ url: process.env.DATABASE_URL?.trim() || undef
 if (await isEmpty(dbHandle.db)) {
   await resetAndSeed(dbHandle.db, new Date());
   console.log(JSON.stringify({ event: "seeded_demo_data" }));
+}
+
+// Public demo: rebuild the sample shop when a new day starts, so predictions stay meaningful.
+if (process.env.DEMO_DAILY_REFRESH !== "false") {
+  const freshen = () =>
+    refreshIfStale(dbHandle.db, new Date())
+      .then((done) => done && console.log(JSON.stringify({ event: "demo_data_refreshed" })))
+      .catch((e: Error) => console.error(JSON.stringify({ event: "demo_refresh_failed", message: e.message })));
+  await freshen();
+  setInterval(freshen, 60 * 60 * 1000).unref();
 }
 
 const llm = caimexFromEnv();

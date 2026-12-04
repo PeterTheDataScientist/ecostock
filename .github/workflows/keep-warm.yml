@@ -1,0 +1,23 @@
+# Render's free plan sleeps after about 15 idle minutes, and the first visit
+# then waits for a cold start. During judging, ping the health check so the
+# demo answers straight away. Free on public repositories.
+name: Keep demo warm
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping the live demo
+        env:
+          DEMO_URL: ${{ vars.DEMO_URL || 'https://ecostock.onrender.com' }}
+        run: |
+          for i in 1 2 3; do
+            curl -sf --max-time 90 "$DEMO_URL/api/health" && exit 0
+            sleep 20
+          done
+          echo "Demo did not answer" && exit 1

@@ -1,12 +1,19 @@
 /**
  * Typed API client. Every call goes through `request`, which turns server
- * errors into readable messages for the UI.
+ * errors into readable messages for the UI. Types come from shared/, so the
+ * browser and the server can never disagree about a shape.
  */
-import type { FinancingResult, Reason } from "../../shared/financing";
+import type { BudgetPlan } from "../../shared/budget";
+import type { Application, Instalment, LenderResponse, Recommendation } from "../../shared/financing";
 import type { ForecastResult } from "../../shared/forecast";
-import type { SupplierComparison } from "../../shared/suppliers";
+import type { HealthProfile } from "../../shared/health";
+import type { Lesson } from "../../shared/lessons";
+import type { Performance } from "../../shared/performance";
+import type { RecordEntry } from "../../shared/records";
+import type { SupplierComparison, SupplierPerformance } from "../../shared/suppliers";
+import type { Supplier } from "../../shared/catalog";
 
-export type { FinancingResult, Reason, ForecastResult, SupplierComparison };
+export type { Application, BudgetPlan, ForecastResult, HealthProfile, Instalment, LenderResponse, Performance, Recommendation, RecordEntry, SupplierComparison };
 
 export interface Health {
   ok: boolean;
@@ -23,15 +30,17 @@ export interface ProductForecast extends ForecastResult {
   packSize: number;
   leadTimeDays: number;
   priceCents: number;
+  costCents: number;
 }
 
-export interface SaleRow {
+export interface ActivityItem {
+  kind: "sale" | "purchase" | "expense" | "adjustment";
   id: number;
-  productId: string;
-  name: string;
-  quantity: number;
-  totalCents: number;
-  soldOn: string;
+  date: string;
+  label: string;
+  quantity: number | null;
+  amountCents: number;
+  paymentMethod: string | null;
   source: string;
   createdAt: string;
 }
@@ -41,33 +50,44 @@ export interface Dashboard {
   todayRevenueCents: number;
   todayUnits: number;
   weekRevenueCents: number;
+  weekGrossProfitCents: number;
+  weekNetProfitCents: number;
+  weekExpensesCents: number;
+  weekByPayment: { cash: number; ecocash: number; other: number };
   stockValueCents: number;
+  stockValueAtCostCents: number;
   last7Days: { date: string; revenueCents: number; units: number }[];
   stock: ProductForecast[];
   alerts: ProductForecast[];
-  recentSales: SaleRow[];
+  recentActivity: ActivityItem[];
+  financing: { balanceCents: number; nextDue: Instalment | null; reminders: string[] } | null;
 }
 
-export interface DraftLine {
-  productId: string;
-  name: string;
-  unit: string;
-  quantity: number;
-  unitPriceCents: number;
-  lineTotalCents: number;
-  stockQty: number;
-  stockAfter: number;
-  enoughStock: boolean;
-}
+export type DraftLine = RecordEntry & {
+  label: string;
+  unit?: string;
+  amountCents: number;
+  stockQty?: number;
+  stockAfter?: number;
+  enoughStock?: boolean;
+};
 
-export interface ParseResponse {
+export interface Draft {
   text: string;
-  source: "caimex" | "fallback";
+  source: "caimex" | "fallback" | "receipt" | "offline" | "manual";
   lines: DraftLine[];
-  totalCents: number;
+  totals: { salesCents: number; purchasesCents: number; expensesCents: number };
   unmatched: string[];
   warnings: string[];
   moderation: string;
+}
+
+export interface ConfirmResult {
+  batchId: string;
+  duplicate: boolean;
+  counts: { sales: number; purchases: number; expenses: number; adjustments: number };
+  totals: { salesCents: number; purchasesCents: number; expensesCents: number };
+  stock: { productId: string; name: string; stockAfter: number }[];
 }
 
 export interface Product {
@@ -75,6 +95,7 @@ export interface Product {
   name: string;
   unit: string;
   priceCents: number;
+  costCents: number;
   stockQty: number;
   packSize: number;
   leadTimeDays: number;
@@ -83,17 +104,61 @@ export interface Product {
 export interface Order {
   id: number;
   supplierId: string;
+  supplierName: string;
   items: { productId: string; quantity: number; unitCostCents: number }[];
   subtotalCents: number;
   deliveryCents: number;
   totalCents: number;
   status: "placed" | "received";
+  orderedOn: string;
+  expectedOn: string;
+  receivedOn: string | null;
+  receivedItems: { productId: string; quantity: number }[] | null;
+  rating: number | null;
+  feedback: string | null;
+  onTime: boolean | null;
+  daysLate: number | null;
+  overdue: boolean;
+  fillRatePct: number | null;
+  sellThroughPct: number | null;
   createdAt: string;
 }
 
-export interface FinancingResponse extends FinancingResult {
+export type SupplierWithPerformance = Supplier & { performance: SupplierPerformance | null };
+
+export interface ProfileResponse extends HealthProfile {
+  simulated: true;
+  weeklyNetCashFlowCents: number;
+  existingDebtWeeklyCents: number;
+  activeLoanWeeklyCents: number;
+  savings: { weeklyAmountCents: number; reason: string } | null;
+}
+
+export interface Assessment {
   id: number;
+  status: string;
+  application: Application;
+  profile: HealthProfile;
   explanation: { text: string; source: "caimex" | "template" };
+}
+
+export interface ActiveLoan {
+  id: number;
+  simulated: true;
+  approvedCents: number;
+  totalCents: number;
+  paidCents: number;
+  balanceCents: number;
+  schedule: (Instalment & { paid: boolean; overdue: boolean })[];
+  nextDue: Instalment | null;
+  reminders: string[];
+  payments: { number: number; paidOn: string; amountCents: number }[];
+}
+
+export interface Consents {
+  ecocash_history: boolean;
+  share_profile_with_lender: boolean;
+  history: { id: number; scope: string; granted: boolean; createdAt: string }[];
 }
 
 export class ApiError extends Error {
@@ -105,42 +170,57 @@ export class ApiError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, {
-      ...init,
-      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
-    });
+    res = await fetch(path, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
   } catch {
     throw new ApiError("Cannot reach the EcoStock server. Check your connection and try again.", 0);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const issues = (data as { issues?: { message: string }[] }).issues;
-    const message = issues?.length ? issues.map((i) => i.message).join(". ") : (data as { error?: string }).error;
+    const message = (data as { error?: string }).error ?? issues?.map((i) => i.message).join(". ");
     throw new ApiError(message ?? `Request failed (${res.status})`, res.status);
   }
   return data as T;
 }
 
-const post = <T>(path: string, body: unknown) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
+const post = <T>(path: string, body: unknown = {}) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
 
 export const api = {
   health: () => request<Health>("/api/health"),
   dashboard: () => request<Dashboard>("/api/dashboard"),
   products: () => request<Product[]>("/api/products"),
   forecast: () => request<ProductForecast[]>("/api/forecast"),
-  parseSale: (text: string) => post<ParseResponse>("/api/sales/parse", { text }),
-  confirmSale: (body: { batchId: string; rawText: string; source: string; items: { productId: string; quantity: number }[] }) =>
-    post<{ batchId: string; duplicate: boolean; lines: (SaleRow & { stockAfter: number })[] }>("/api/sales/confirm", body),
-  recommended: () =>
-    request<{ basket: { productId: string; quantity: number }[]; comparison: SupplierComparison | null }>("/api/suppliers/recommended"),
+  records: (limit = 30) => request<ActivityItem[]>(`/api/records?limit=${limit}`),
+  parseRecords: (text: string) => post<Draft>("/api/records/parse", { text }),
+  voice: (audioBase64: string, mimeType: string) => post<{ transcript: string; draft: Draft }>("/api/voice/transcribe", { audioBase64, mimeType }),
+  scanReceipt: (imageDataUrl: string) => post<Draft>("/api/purchases/scan", { imageDataUrl }),
+  confirmRecords: (body: { batchId: string; rawText: string; source: string; entries: RecordEntry[] }) => post<ConfirmResult>("/api/records/confirm", body),
+  countStock: (productId: string, countedQty: number) =>
+    post<{ productId: string; name: string; before: number; after: number; difference: number }>("/api/stock/count", { productId, countedQty }),
+  suppliers: () => request<SupplierWithPerformance[]>("/api/suppliers"),
+  recommended: () => request<{ basket: { productId: string; quantity: number }[]; comparison: SupplierComparison | null }>("/api/suppliers/recommended"),
   compare: (items: { productId: string; quantity: number }[]) => post<SupplierComparison>("/api/suppliers/compare", { items }),
+  budgetPlan: (budgetCents: number, supplierId?: string) => post<BudgetPlan & { supplierId: string | null }>("/api/restock/plan", { budgetCents, supplierId }),
   orders: () => request<Order[]>("/api/orders"),
-  placeOrder: (supplierId: string, items: { productId: string; quantity: number }[]) => post<Order>("/api/orders", { supplierId, items }),
-  receiveOrder: (id: number) => post<{ order: Order; alreadyReceived: boolean }>(`/api/orders/${id}/receive`, {}),
-  financingProfile: () => request<{ simulated: true; weeklyReceiptsCents: number[] }>("/api/financing/profile"),
-  simulateFinancing: (body: { orderTotalCents: number; ownContributionCents: number; consent: boolean; language: "en" | "sn" }) =>
-    post<FinancingResponse>("/api/financing/simulate", body),
-  resetDemo: () => post<{ ok: true }>("/api/demo/reset", {}),
+  placeOrder: (supplierId: string, items: { productId: string; quantity: number }[], financingId?: number) =>
+    post<Order>("/api/orders", { supplierId, items, financingId }),
+  receiveOrder: (id: number, body: { items?: { productId: string; quantity: number }[]; rating?: number; feedback?: string }) =>
+    post<{ order: Order; alreadyReceived: boolean; onTime: boolean; fillRatePct: number | null }>(`/api/orders/${id}/receive`, body),
+  performance: (days: 7 | 28) => request<Performance>(`/api/performance?days=${days}`),
+  healthProfile: (debtWeeklyCents = 0) => request<ProfileResponse>(`/api/health-profile?debtWeeklyCents=${debtWeeklyCents}`),
+  assessFinancing: (body: { orderTotalCents: number; ownContributionCents: number; existingDebtWeeklyCents: number; consent: boolean; includeEcocash: boolean; language: "en" | "sn" }) =>
+    post<Assessment>("/api/financing/assess", body),
+  submitFinancing: (id: number) => post<{ id: number; status: string; lender: LenderResponse }>(`/api/financing/${id}/submit`, { agreeTerms: true }),
+  acceptFinancing: (id: number) => post<ActiveLoan>(`/api/financing/${id}/accept`),
+  withdrawFinancing: (id: number) => post<unknown>(`/api/financing/${id}/withdraw`),
+  activeFinancing: () => request<ActiveLoan | null>("/api/financing/active"),
+  repay: (id: number) => post<ActiveLoan>(`/api/financing/${id}/repay`),
+  help: (id: number, message: string) => post<{ reference: string; message: string }>(`/api/financing/${id}/help`, { message }),
+  consents: () => request<Consents>("/api/consents"),
+  setConsent: (scope: "ecocash_history" | "share_profile_with_lender", granted: boolean) => post<Consents>("/api/consents", { scope, granted }),
+  learn: () => request<{ lessons: Lesson[]; glossary: string[] }>("/api/learn"),
+  explain: (term: string, language: "en" | "sn") => post<{ term: string; text: string; source: "caimex" | "glossary" | "none" }>("/api/learn/explain", { term, language }),
+  resetDemo: () => post<{ ok: true }>("/api/demo/reset"),
 };
 
-export const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+export const usd = (cents: number) => `${cents < 0 ? "-" : ""}$${(Math.abs(cents) / 100).toFixed(2)}`;

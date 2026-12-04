@@ -1,146 +1,311 @@
-import { useEffect, useState } from "react";
-import { api, usd, type FinancingResponse } from "../api";
-import { Bars, Card, ErrorBox, SimulatedBanner, SourceBadge, useLoad } from "../components";
+import { useState } from "react";
+import { api, usd, type ActiveLoan, type Assessment, type LenderResponse, type Recommendation } from "../api";
+import type { PageId } from "../App";
+import { Card, ErrorBox, Loading, Meter, SimulatedBanner, SourceTag, useLoad } from "../components";
 
-const DECISION_TEXT: Record<string, string> = {
-  approved: "Approved (simulated)",
-  approved_reduced: "Approved for a smaller amount (simulated)",
-  referred: "Sent to the bank for review (simulated)",
+const REC_LABEL: Record<Recommendation, string> = {
+  apply: "Affordable: you can apply",
+  apply_smaller: "Borrow less: a smaller amount is safer",
+  increase_contribution: "Put in more of your own money first",
+  save_first: "Save first: borrowing now is risky",
+  do_not_borrow: "Do not borrow right now",
   needs_consent: "Consent needed",
-  invalid: "Check the amounts",
+  invalid: "No need to borrow",
 };
 
-export function FinancingPage({ presetTotalCents }: { presetTotalCents: number | null }) {
-  const [orderTotal, setOrderTotal] = useState(300);
-  const [own, setOwn] = useState(100);
+const DECISION_LABEL: Record<LenderResponse["decision"], string> = {
+  approved: "Approved (simulated)",
+  approved_smaller: "Approved for a smaller amount (simulated)",
+  referred: "Referred to a person at the bank (simulated)",
+};
+
+export function FinancingPage({ presetTotalCents, go }: { presetTotalCents: number | null; go: (id: PageId) => void }) {
+  const profile = useLoad(() => api.healthProfile());
+  const active = useLoad(() => api.activeFinancing());
+  const [total, setTotal] = useState(presetTotalCents ? (presetTotalCents / 100).toFixed(2) : "300");
+  const [own, setOwn] = useState(presetTotalCents ? String(Math.ceil(presetTotalCents / 300)) : "100");
+  const [debt, setDebt] = useState("0");
   const [consent, setConsent] = useState(false);
+  const [includeEcocash, setIncludeEcocash] = useState(false);
   const [language, setLanguage] = useState<"en" | "sn">("en");
-  const [result, setResult] = useState<FinancingResponse | null>(null);
+  const [assessment, setAssessment] = useState<Assessment | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  const [lender, setLender] = useState<LenderResponse | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const profile = useLoad(() => api.financingProfile());
 
-  useEffect(() => {
-    if (presetTotalCents) setOrderTotal(Math.ceil(presetTotalCents / 100));
-  }, [presetTotalCents]);
-
-  const requested = Math.max(0, orderTotal - own);
-
-  async function check() {
-    setBusy(true);
+  async function assess() {
+    setBusy("Checking what you can afford");
     setError(null);
+    setLender(null);
+    setAgreed(false);
     try {
-      setResult(
-        await api.simulateFinancing({
-          orderTotalCents: Math.round(orderTotal * 100),
-          ownContributionCents: Math.round(own * 100),
-          consent,
-          language,
-        }),
-      );
+      const a = await api.assessFinancing({
+        orderTotalCents: Math.round(Number(total) * 100),
+        ownContributionCents: Math.round(Number(own) * 100),
+        existingDebtWeeklyCents: Math.round(Number(debt) * 100),
+        consent,
+        includeEcocash,
+        language,
+      });
+      setAssessment(a);
+      void profile.reload();
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
+
+  async function submit() {
+    if (!assessment) return;
+    setBusy("Sending to the partner bank (simulated)");
+    setError(null);
+    try {
+      setLender((await api.submitFinancing(assessment.id)).lender);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function accept() {
+    if (!assessment) return;
+    setError(null);
+    try {
+      await api.acceptFinancing(assessment.id);
+      setAssessment(null);
+      setLender(null);
+      void active.reload();
+      void profile.reload();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function decline() {
+    if (!assessment) return;
+    await api.withdrawFinancing(assessment.id).catch(() => undefined);
+    setAssessment(null);
+    setLender(null);
+  }
+
+  const a = assessment?.application;
 
   return (
     <div className="stack">
       <SimulatedBanner>
-        No real money moves and the partner bank is fictional. In real life a registered bank would underwrite the loan (RBZ 2026 Monetary
-        Policy Statement, paragraph 255(iii)) and pay the supplier directly. EcoStock only prepares the evidence.
+        EcoStock never lends money. In a real launch a registered bank would underwrite every loan, as the Reserve Bank of Zimbabwe requires (2026 Monetary Policy
+        Statement, paragraph 255(iii)). "Demo Partner Bank" is fictional and every decision here is simulated.
       </SimulatedBanner>
 
       <div className="flow" aria-label="How stock financing works">
-        <div className="flow-step"><strong>1</strong> Trader pays {usd(own * 100)}</div>
-        <div className="flow-step"><strong>2</strong> Bank pays supplier {usd(requested * 100)}</div>
-        <div className="flow-step"><strong>3</strong> Stock delivered to the shop</div>
-        <div className="flow-step"><strong>4</strong> Small share of daily EcoCash takings repays</div>
+        <div className="flow-step"><strong>1</strong>EcoStock checks what you can afford, from your records.</div>
+        <div className="flow-step"><strong>2</strong>You agree to share your Business Health Profile.</div>
+        <div className="flow-step"><strong>3</strong>The partner bank decides and pays the supplier directly.</div>
+        <div className="flow-step"><strong>4</strong>You repay fixed weekly amounts. No automatic deductions.</div>
       </div>
+
+      {active.data && <LoanTracker loan={active.data} onChanged={() => { void active.reload(); void profile.reload(); }} />}
 
       <div className="grid-2">
-        <Card title="Stock financing request">
-          <div className="form">
-            <label className="label" htmlFor="order-total">Stock order total (US$)</label>
-            <input id="order-total" type="number" min={1} value={orderTotal} onChange={(e) => setOrderTotal(Math.max(0, Number(e.target.value) || 0))} />
-            <label className="label" htmlFor="own">I will pay myself (US$)</label>
-            <input id="own" type="number" min={0} value={own} onChange={(e) => setOwn(Math.max(0, Number(e.target.value) || 0))} />
-            <p className="requested">
-              Requesting from partner bank: <strong>{usd(requested * 100)}</strong>
-            </p>
-            <fieldset className="lang">
-              <legend className="label">Explain the result in</legend>
-              <label><input type="radio" name="lang" checked={language === "en"} onChange={() => setLanguage("en")} /> English</label>
-              <label><input type="radio" name="lang" checked={language === "sn"} onChange={() => setLanguage("sn")} /> Shona</label>
-            </fieldset>
-            <label className="consent">
-              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-              <span>I agree to let the partner bank see my EcoCash receipt history for this check only.</span>
-            </label>
-            <button className="btn btn-primary" disabled={busy || requested <= 0} onClick={check}>
-              {busy ? "Checking..." : "Check eligibility"}
-            </button>
-          </div>
+        <Card title="Business Health Profile">
+          {profile.loading && !profile.data ? <Loading /> : profile.error || !profile.data ? <ErrorBox message={profile.error ?? "No profile"} onRetry={profile.reload} /> : (
+            <>
+              <div className="row" style={{ marginTop: 0 }}>
+                <span className="score-big">{profile.data.score}</span>
+                <span className="muted">/ 100</span>
+                <span className={`band band-${profile.data.band}`}>{profile.data.band}</span>
+              </div>
+              <p className="small">{profile.data.summary}</p>
+              <ul className="components">
+                {profile.data.components.map((c) => (
+                  <li key={c.key}>
+                    <span className="small"><strong>{c.label}</strong></span>
+                    <Meter value={c.score} label={c.label} />
+                    <span className="small num">{c.score}</span>
+                    <span className="detail">{c.detail}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="small muted">{profile.data.ecocashIncluded ? "EcoCash history is included because you allowed it." : "Built from your shop records only. EcoCash history is optional."} {profile.data.disclaimer}</p>
+            </>
+          )}
         </Card>
 
-        <Card title="EcoCash receipts, last 12 weeks (sample)">
-          {profile.data ? (
-            <Bars
-              values={profile.data.weeklyReceiptsCents}
-              labels={profile.data.weeklyReceiptsCents.map((_, i) => `W${i + 1}`)}
-              format={(c) => `$${Math.round(c / 100)}`}
-            />
-          ) : profile.error ? (
-            <ErrorBox message={profile.error} />
-          ) : null}
-          <p className="muted small">Banks cannot see how a tuckshop is doing. Regular EcoCash takings show a real, active business.</p>
+        <Card title="Check a stock loan">
+          <div className="form">
+            <label className="label" htmlFor="f-total">Stock order total ($)</label>
+            <input id="f-total" type="number" min={1} step={1} value={total} onChange={(e) => setTotal(e.target.value)} />
+            <label className="label" htmlFor="f-own">Your own money towards it ($)</label>
+            <input id="f-own" type="number" min={0} step={1} value={own} onChange={(e) => setOwn(e.target.value)} />
+            <label className="label" htmlFor="f-debt">Other loans or debts you repay each week ($)</label>
+            <input id="f-debt" type="number" min={0} step={1} value={debt} onChange={(e) => setDebt(e.target.value)} />
+            <p className="small muted">Borrowing {usd(Math.max(0, Math.round((Number(total) - Number(own)) * 100)))}. Costs are illustrative: a 5% fee plus a $1 admin fee, repaid over 6 weeks.</p>
+          </div>
+          <label className="consent">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+            <span>I agree to share my Business Health Profile (sales, costs and profit summary) with the partner bank for this request. I can withdraw this on My data.</span>
+          </label>
+          <label className="consent">
+            <input type="checkbox" checked={includeEcocash} onChange={(e) => setIncludeEcocash(e.target.checked)} />
+            <span>Optional: also use my EcoCash payment history (sample data in this demo) as supporting evidence.</span>
+          </label>
+          <fieldset className="lang">
+            <legend className="small muted">Explain the result in</legend>
+            <label><input type="radio" name="lang" checked={language === "en"} onChange={() => setLanguage("en")} /> English</label>
+            <label><input type="radio" name="lang" checked={language === "sn"} onChange={() => setLanguage("sn")} /> Shona</label>
+          </fieldset>
+          <button className="btn btn-primary" disabled={!!busy} onClick={() => void assess()}>Check affordability</button>
         </Card>
       </div>
 
+      {busy && <Loading label={busy} />}
       {error && <ErrorBox message={error} />}
 
-      {result && (
-        <Card title="Result" action={<span className={`decision decision-${result.decision}`}>{DECISION_TEXT[result.decision]}</span>}>
-          <div aria-live="polite">
-            {result.score !== null && (
-              <div className="score">
-                <span>Stock score</span>
-                <div className="score-bar"><div style={{ width: `${result.score}%` }} /></div>
-                <strong>{result.score}/100</strong>
+      {a && assessment && (
+        <Card title="Result" action={<SourceTag source={assessment.explanation.source} />}>
+          <span className={`rec rec-${a.recommendation}`}>{REC_LABEL[a.recommendation]}</span>
+          <div className="explain"><p style={{ margin: 0 }}>{assessment.explanation.text}</p></div>
+
+          {a.requestedCents > 0 && a.recommendation !== "needs_consent" && (
+            <div className="grid-2" style={{ marginTop: 12 }}>
+              <div>
+                <h3>What it would cost</h3>
+                <dl className="kv">
+                  <dt>Amount borrowed</dt><dd>{usd(a.requestedCents)}</dd>
+                  <dt>Fee (5%)</dt><dd>{usd(a.feeCents)}</dd>
+                  <dt>Admin fee</dt><dd>{usd(a.adminFeeCents)}</dd>
+                  <dt><strong>Total to repay</strong></dt><dd><strong>{usd(a.totalRepayCents)}</strong></dd>
+                  <dt>True cost per month</dt><dd>{a.monthlyRateEquivalentPct}%</dd>
+                  <dt>True cost per year</dt><dd>{a.annualRatePct}%</dd>
+                  <dt>Weekly instalment</dt><dd>{usd(a.weeklyInstalmentCents)}</dd>
+                  <dt>Your spare cash a week</dt><dd>{usd(a.availableWeeklyCents)}</dd>
+                </dl>
+                {a.affordabilityPct !== null && (
+                  <p className="small">
+                    The instalment uses <strong style={{ color: a.affordabilityPct <= 35 ? "var(--green)" : "var(--red)" }}>{a.affordabilityPct}%</strong> of your spare weekly cash (safe limit 35%).
+                  </p>
+                )}
               </div>
-            )}
-            {result.approvedCents > 0 && (
-              <p className="big">
-                {usd(result.approvedCents)} paid straight to the supplier by {result.lenderName}
-              </p>
-            )}
-            <ul className="reasons">
-              {result.reasons.map((r) => (
-                <li key={r.text} className={r.ok ? "ok" : "no"}>
-                  <span aria-hidden="true">{r.ok ? "✓" : "✗"}</span> {r.text}
-                </li>
-              ))}
-            </ul>
-            {result.terms && (
-              <dl className="kv terms">
-                <dt>Fee (simulated)</dt>
-                <dd>{usd(result.terms.feeCents)}</dd>
-                <dt>Total to repay</dt>
-                <dd>{usd(result.terms.totalRepayCents)}</dd>
-                <dt>Repayment</dt>
-                <dd>{result.terms.sweepPercent}% of each day's EcoCash takings</dd>
-                <dt>Expected to clear in</dt>
-                <dd>about {result.terms.estimatedDaysToRepay} days (term {result.terms.termDays} days)</dd>
-              </dl>
-            )}
-            <div className="explain">
-              <SourceBadge source={result.explanation.source} />
-              <p>{result.explanation.text}</p>
+              <div>
+                <h3>Repayment dates</h3>
+                <table className="table compact">
+                  <thead><tr><th>#</th><th>Due</th><th className="num">Amount</th></tr></thead>
+                  <tbody>
+                    {a.schedule.map((i) => <tr key={i.number}><td>{i.number}</td><td>{i.dueOn}</td><td className="num">{usd(i.amountCents)}</td></tr>)}
+                  </tbody>
+                </table>
+                <p className="small muted">{a.repaymentMethod}</p>
+                <p className="small muted">The fee looks like 5%, but because you repay a part every week the true cost is about {a.monthlyRateEquivalentPct}% a month. Compare this number with other lenders.</p>
+              </div>
             </div>
-          </div>
+          )}
+
+          <ul className="reasons">
+            {a.checks.map((c) => <li key={c.text} className={c.ok ? "ok" : "no"}><span>{c.ok ? "✓" : "✗"}</span> {c.text}</li>)}
+          </ul>
+          {a.alternatives.length > 0 && (
+            <>
+              <h3>Other options</h3>
+              <ul>{a.alternatives.map((t) => <li key={t}>{t}</li>)}</ul>
+            </>
+          )}
+
+          {(a.recommendation === "apply" || a.recommendation === "apply_smaller") && !lender && (
+            <>
+              <label className="consent">
+                <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+                <span>I have read the total cost and the repayment dates. I understand the bank decides, and that nothing is deducted automatically.</span>
+              </label>
+              <button className="btn btn-primary" disabled={!agreed || !!busy} onClick={() => void submit()}>Send to {a.lenderName}</button>
+            </>
+          )}
+          {(a.recommendation === "save_first" || a.recommendation === "do_not_borrow") && (
+            <div className="row">
+              <button className="btn" onClick={() => go("money")}>See my profit and savings plan</button>
+              <button className="btn" onClick={() => go("restock")}>Use the purchasing budget</button>
+            </div>
+          )}
+
+          {lender && (
+            <div className="card" style={{ marginTop: 12, background: "#fbfdfc" }}>
+              <h3>{DECISION_LABEL[lender.decision]}</h3>
+              <p>{lender.note}</p>
+              {lender.approvedCents > 0 && (
+                <>
+                  <p>Approved: <strong>{usd(lender.approvedCents)}</strong>, repay <strong>{usd(lender.totalRepayCents)}</strong> in {lender.schedule.length} weekly instalments from {lender.schedule[0]?.dueOn}.</p>
+                  <div className="row">
+                    <button className="btn btn-primary" onClick={() => void accept()}>Accept this offer</button>
+                    <button className="btn" onClick={() => void decline()}>No thanks</button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </Card>
       )}
     </div>
+  );
+}
+
+function LoanTracker({ loan, onChanged }: { loan: ActiveLoan; onChanged: () => void }) {
+  const [message, setMessage] = useState("");
+  const [reply, setReply] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const paidPct = loan.totalCents ? (loan.paidCents / loan.totalCents) * 100 : 0;
+
+  async function repay() {
+    try {
+      await api.repay(loan.id);
+      onChanged();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function help() {
+    try {
+      const r = await api.help(loan.id, message);
+      setReply(`Reference ${r.reference}. ${r.message}`);
+      setMessage("");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return (
+    <Card title="Your stock loan (simulated)">
+      {loan.reminders.map((r) => <div key={r} className="alert alert-warn" style={{ marginBottom: 8 }}>{r}</div>)}
+      <div className="stats">
+        <div className="stat"><span className="stat-label">Still to repay</span><strong className="stat-value">{usd(loan.balanceCents)}</strong><span className="stat-hint">of {usd(loan.totalCents)}</span></div>
+        <div className="stat"><span className="stat-label">Next instalment</span><strong className="stat-value">{loan.nextDue ? usd(loan.nextDue.amountCents) : "Paid"}</strong><span className="stat-hint">{loan.nextDue ? `due ${loan.nextDue.dueOn}` : "All done"}</span></div>
+      </div>
+      <div style={{ margin: "10px 0" }}><Meter value={paidPct} label="Repaid so far" progress /></div>
+      <table className="table compact">
+        <thead><tr><th>#</th><th>Due</th><th className="num">Amount</th><th>Status</th></tr></thead>
+        <tbody>
+          {loan.schedule.map((i) => (
+            <tr key={i.number} className={i.paid ? "paid" : i.overdue ? "overdue" : ""}>
+              <td>{i.number}</td><td>{i.dueOn}</td><td className="num">{usd(i.amountCents)}</td><td>{i.paid ? "Paid" : i.overdue ? "Overdue" : "Upcoming"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {loan.nextDue && (
+        <div className="row">
+          <button className="btn btn-primary btn-small" onClick={() => void repay()}>Record a repayment (simulation)</button>
+          <span className="small muted">In real life you pay the bank through EcoCash or a bank transfer, never by automatic deduction.</span>
+        </div>
+      )}
+      <label className="label" htmlFor="help">Problem with a repayment or a charge?</label>
+      <textarea id="help" rows={2} maxLength={500} value={message} placeholder="Describe the problem, for example: I paid week 1 but it shows unpaid." onChange={(e) => setMessage(e.target.value)} />
+      <div className="row">
+        <button className="btn btn-small" disabled={message.trim().length < 5} onClick={() => void help()}>Ask for help or dispute</button>
+      </div>
+      {reply && <div className="alert alert-success" style={{ marginTop: 8 }}>{reply}</div>}
+      {error && <ErrorBox message={error} />}
+    </Card>
   );
 }

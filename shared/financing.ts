@@ -1,205 +1,294 @@
 /**
- * SIMULATED stock financing. No real money moves and the lender is fictional.
+ * Responsible stock financing. SIMULATED: no real money moves and the lender
+ * is fictional.
  *
- * The real-world shape this models: under the RBZ 2026 Monetary Policy
- * Statement (paragraph 255(iii)), nano loans offered through mobile money must
- * be underwritten by a registered bank. So EcoStock never lends. It prepares an
- * explainable assessment from the trader's EcoCash receipts, a partner bank
- * makes the decision, the bank pays the supplier directly, and repayment is a
- * capped share of daily EcoCash takings.
+ * Principles (from the team's design review):
+ *  - EcoStock never lends. Under the RBZ 2026 Monetary Policy Statement
+ *    (paragraph 255(iii)) nano loans offered through mobile money must be
+ *    underwritten by a registered bank. EcoStock prepares an application and a
+ *    Business Health Profile; a licensed lender assesses and decides.
+ *  - Show everything before the trader commits: amount needed, own
+ *    contribution, amount requested, fees, total repayment and dated instalments.
+ *  - Affordability uses estimated cash flow after costs and existing debts,
+ *    not just takings. Sometimes the right advice is a smaller order, saving
+ *    first, or not borrowing now.
+ *  - Repayment is fixed weekly instalments agreed with the lender and paid
+ *    through an authorised channel. No automatic deductions from takings.
  *
  * Every rule is a named constant so the policy is easy to read and change.
  */
+import { addDaysToDate } from "./dates";
 
 export const POLICY = {
   lenderName: "Demo Partner Bank (fictional, simulated)",
-  minOwnContributionShare: 0.25,
-  minActiveWeeks: 8,
-  historyWeeks: 12,
-  limitShareOfMonthlyReceipts: 0.4,
-  maxLoanCents: 50000,
+  termWeeks: 6,
+  /** Illustrative flat fee for the whole term. Real terms come from the lender. */
   feeRate: 0.05,
-  termDays: 42,
-  sweepShareOfDailyReceipts: 0.15,
-  minScore: 60,
+  adminFeeCents: 100,
+  minOwnContributionShare: 0.25,
+  /** Instalment must be at most this share of weekly cash flow left after existing debts. */
+  maxInstalmentShare: 0.35,
+  maxLoanCents: 50000,
+  /** Profile score a (simulated) lender looks for. */
+  minProfileScore: 55,
 } as const;
 
-export interface FinancingInput {
-  /** Daily EcoCash receipts in cents, oldest first. Ideally 84 days. */
-  dailyReceiptsCents: number[];
-  orderTotalCents: number;
-  ownContributionCents: number;
-  consent: boolean;
+export interface Instalment {
+  number: number;
+  dueOn: string;
+  amountCents: number;
 }
 
-export interface Reason {
+export type Recommendation =
+  | "apply"
+  | "apply_smaller"
+  | "increase_contribution"
+  | "save_first"
+  | "do_not_borrow"
+  | "needs_consent"
+  | "invalid";
+
+export interface Check {
   ok: boolean;
   text: string;
 }
 
-export type Decision = "approved" | "approved_reduced" | "referred" | "needs_consent" | "invalid";
+export interface ApplicationInput {
+  orderTotalCents: number;
+  ownContributionCents: number;
+  /** Estimated weekly cash left after stock purchases and expenses (from Performance). */
+  weeklyNetCashFlowCents: number;
+  /** What the trader already pays each week on other loans or credit. */
+  existingDebtWeeklyCents: number;
+  /** Trader agreed to share the Business Health Profile with the lender. */
+  consentShareProfile: boolean;
+  profileScore: number;
+  /** First instalment is due one week after this date (YYYY-MM-DD). */
+  startDate: string;
+  /** Suggested weekly saving from Performance, used for the "save first" option. */
+  weeklySavingCents: number | null;
+}
 
-export interface FinancingResult {
+export interface Application {
   simulated: true;
   lenderName: string;
-  decision: Decision;
+  orderTotalCents: number;
+  ownContributionCents: number;
   requestedCents: number;
-  approvedCents: number;
-  score: number | null;
-  reasons: Reason[];
-  terms: {
-    feeCents: number;
-    totalRepayCents: number;
-    sweepPercent: number;
-    estimatedDaysToRepay: number | null;
-    termDays: number;
-  } | null;
-  metrics: {
-    activeWeeks: number;
-    averageWeeklyReceiptsCents: number;
-    creditLimitCents: number;
-    trendRatio: number;
-  } | null;
+  feeCents: number;
+  adminFeeCents: number;
+  totalRepayCents: number;
+  /** The flat fee expressed as a rough monthly rate, so it can be compared. */
+  /** Effective cost of the loan per month, counting that the balance falls each week (true rate, not the flat fee). */
+  monthlyRateEquivalentPct: number;
+  /** The same effective cost over a year, for comparison with bank rates. */
+  annualRatePct: number;
+  schedule: Instalment[];
+  weeklyInstalmentCents: number;
+  availableWeeklyCents: number;
+  /** Instalment as a share of weekly cash left after existing debts. */
+  affordabilityPct: number | null;
+  maxAffordablePrincipalCents: number;
+  recommendation: Recommendation;
+  advice: string;
+  alternatives: string[];
+  checks: Check[];
+  repaymentMethod: string;
 }
 
-const floorTo = (cents: number, step: number) => Math.floor(cents / step) * step;
+const usd = (c: number) => `$${(c / 100).toFixed(2)}`;
+const floorTo = (c: number, step: number) => Math.floor(c / step) * step;
 
-export function weeklyTotals(dailyCents: number[], weeks: number): number[] {
-  const days = dailyCents.slice(-weeks * 7);
-  const padded = Array(Math.max(0, weeks * 7 - days.length)).fill(0).concat(days) as number[];
-  const totals: number[] = [];
-  for (let w = 0; w < weeks; w++) {
-    totals.push(padded.slice(w * 7, w * 7 + 7).reduce((a, b) => a + b, 0));
+export function buildSchedule(totalCents: number, weeks: number, startDate: string): Instalment[] {
+  const base = Math.floor(totalCents / weeks);
+  const remainder = totalCents - base * weeks;
+  return Array.from({ length: weeks }, (_, i) => ({
+    number: i + 1,
+    dueOn: addDaysToDate(startDate, 7 * (i + 1)),
+    // Any odd cents go on the last instalment so the total is exact.
+    amountCents: base + (i === weeks - 1 ? remainder : 0),
+  }));
+}
+
+/**
+ * Effective interest rate of a flat-fee loan repaid in weekly instalments.
+ * A flat 5% over 6 weeks looks small, but the trader repays part of the
+ * money every week, so the true cost per month is higher. We solve for the
+ * weekly internal rate of return by bisection and convert it to monthly and
+ * yearly figures, so the cost is shown honestly (truth-in-lending practice).
+ */
+export function effectiveRates(principalCents: number, schedule: Instalment[]): { monthlyRateEquivalentPct: number; annualRatePct: number } {
+  if (principalCents <= 0 || schedule.length === 0) return { monthlyRateEquivalentPct: 0, annualRatePct: 0 };
+  const pv = (r: number) => schedule.reduce((acc, inst, i) => acc + inst.amountCents / (1 + r) ** (i + 1), 0);
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 100; i++) {
+    const mid = (lo + hi) / 2;
+    if (pv(mid) > principalCents) lo = mid;
+    else hi = mid;
   }
-  return totals;
+  const weekly = (lo + hi) / 2;
+  const round1 = (n: number) => Math.round(n * 1000) / 10;
+  return { monthlyRateEquivalentPct: round1((1 + weekly) ** (52 / 12) - 1), annualRatePct: round1((1 + weekly) ** 52 - 1) };
 }
 
-export function assessFinancing(input: FinancingInput): FinancingResult {
+export function costOf(principalCents: number) {
+  const feeCents = Math.round(principalCents * POLICY.feeRate);
+  return { feeCents, totalRepayCents: principalCents + feeCents + POLICY.adminFeeCents };
+}
+
+export function assessApplication(input: ApplicationInput): Application {
   const requestedCents = input.orderTotalCents - input.ownContributionCents;
-  const base = {
-    simulated: true as const,
-    lenderName: POLICY.lenderName,
-    requestedCents,
-  };
-
-  if (!input.consent) {
-    return {
-      ...base,
-      decision: "needs_consent",
-      approvedCents: 0,
-      score: null,
-      reasons: [{ ok: false, text: "The trader has not agreed to share EcoCash receipt history, so nothing was checked." }],
-      terms: null,
-      metrics: null,
-    };
-  }
-  if (input.orderTotalCents <= 0 || input.ownContributionCents < 0 || requestedCents <= 0) {
-    return {
-      ...base,
-      decision: "invalid",
-      approvedCents: 0,
-      score: null,
-      reasons: [{ ok: false, text: "The order total must be more than the trader's own contribution." }],
-      terms: null,
-      metrics: null,
-    };
-  }
-
-  const weeks = weeklyTotals(input.dailyReceiptsCents, POLICY.historyWeeks);
-  const activeWeeks = weeks.filter((w) => w > 0).length;
-  const avgWeekly = weeks.reduce((a, b) => a + b, 0) / POLICY.historyWeeks;
-  const meanActive = activeWeeks ? weeks.filter((w) => w > 0).reduce((a, b) => a + b, 0) / activeWeeks : 0;
-  const sd = activeWeeks > 1
-    ? Math.sqrt(weeks.filter((w) => w > 0).reduce((a, w) => a + (w - meanActive) ** 2, 0) / (activeWeeks - 1))
-    : 0;
-  const cv = meanActive > 0 ? sd / meanActive : 1;
-  const recent = weeks.slice(-4).reduce((a, b) => a + b, 0) / 4;
-  const earlier = weeks.slice(0, -4).reduce((a, b) => a + b, 0) / Math.max(1, weeks.length - 4);
-  const trendRatio = earlier > 0 ? recent / earlier : recent > 0 ? 1.5 : 0;
-  const ownShare = input.ownContributionCents / input.orderTotalCents;
-
-  // Score out of 100: activity 40, consistency 30, trend 20, own stake 10.
-  const activityPts = (activeWeeks / POLICY.historyWeeks) * 40;
-  const consistencyPts = (1 - Math.min(cv, 1)) * 30;
-  const trendPts = ((Math.min(Math.max(trendRatio, 0.5), 1.5) - 0.5) / 1.0) * 20;
-  const stakePts = ownShare >= 1 / 3 ? 10 : ownShare >= POLICY.minOwnContributionShare ? 5 : 0;
-  const score = Math.round(activityPts + consistencyPts + trendPts + stakePts);
-
-  // Two caps, and the lower one wins: a share of monthly takings, and what the
-  // capped daily sweep can repay (principal plus fee) within the term.
-  const dailySweepCents = (avgWeekly / 7) * POLICY.sweepShareOfDailyReceipts;
-  const affordablePrincipal = (dailySweepCents * POLICY.termDays) / (1 + POLICY.feeRate);
-  const creditLimitCents = Math.min(
+  const { feeCents, totalRepayCents } = costOf(Math.max(0, requestedCents));
+  const schedule = requestedCents > 0 ? buildSchedule(totalRepayCents, POLICY.termWeeks, input.startDate) : [];
+  const weeklyInstalmentCents = schedule[0]?.amountCents ?? 0;
+  const availableWeeklyCents = Math.max(0, input.weeklyNetCashFlowCents - input.existingDebtWeeklyCents);
+  const affordabilityPct = availableWeeklyCents > 0 ? Math.round((weeklyInstalmentCents / availableWeeklyCents) * 100) : null;
+  const maxTotal = availableWeeklyCents * POLICY.maxInstalmentShare * POLICY.termWeeks;
+  const maxAffordablePrincipalCents = Math.min(
     POLICY.maxLoanCents,
-    floorTo(avgWeekly * 4 * POLICY.limitShareOfMonthlyReceipts, 1000),
-    floorTo(affordablePrincipal, 1000),
+    Math.max(0, floorTo((maxTotal - POLICY.adminFeeCents) / (1 + POLICY.feeRate), 1000)),
   );
+  const ownShare = input.orderTotalCents > 0 ? input.ownContributionCents / input.orderTotalCents : 0;
 
-  const reasons: Reason[] = [];
-  const usd = (c: number) => `$${(c / 100).toFixed(2)}`;
-  const activeOk = activeWeeks >= POLICY.minActiveWeeks;
-  reasons.push({
-    ok: activeOk,
-    text: `EcoCash payments received in ${activeWeeks} of the last ${POLICY.historyWeeks} weeks (needs ${POLICY.minActiveWeeks}).`,
-  });
-  reasons.push({
-    ok: cv <= 0.6,
-    text: cv <= 0.6 ? "Weekly takings are steady." : "Weekly takings swing a lot from week to week.",
-  });
-  reasons.push({
-    ok: trendRatio >= 0.9,
-    text: trendRatio >= 0.9
-      ? "Recent weeks are as strong as or stronger than earlier weeks."
-      : "Recent weeks are weaker than earlier weeks.",
-  });
-  const stakeOk = ownShare >= POLICY.minOwnContributionShare;
-  reasons.push({
-    ok: stakeOk,
-    text: `Trader pays ${usd(input.ownContributionCents)} of the ${usd(input.orderTotalCents)} order (${Math.round(ownShare * 100)}%, needs at least ${POLICY.minOwnContributionShare * 100}%).`,
-  });
-  const withinLimit = requestedCents <= creditLimitCents;
-  reasons.push({
-    ok: withinLimit,
-    text: `Credit limit from EcoCash history is ${usd(creditLimitCents)} (the most the daily repayment can clear in ${POLICY.termDays} days); ${usd(requestedCents)} was requested.`,
-  });
+  const checks: Check[] = [
+    {
+      ok: input.consentShareProfile,
+      text: input.consentShareProfile
+        ? "You agreed to share your Business Health Profile with the lender."
+        : "You have not agreed to share your Business Health Profile, so nothing was sent.",
+    },
+    {
+      ok: ownShare >= POLICY.minOwnContributionShare,
+      text: `You pay ${usd(input.ownContributionCents)} of ${usd(input.orderTotalCents)} (${Math.round(ownShare * 100)}%; lenders usually want at least ${POLICY.minOwnContributionShare * 100}%).`,
+    },
+    {
+      ok: affordabilityPct !== null && affordabilityPct <= POLICY.maxInstalmentShare * 100,
+      text:
+        affordabilityPct === null
+          ? "No spare weekly cash after costs and existing debts, so any loan would be hard to repay."
+          : `The ${usd(weeklyInstalmentCents)} weekly instalment is ${affordabilityPct}% of the ${usd(availableWeeklyCents)} you have left each week after costs and other debts (safe limit ${POLICY.maxInstalmentShare * 100}%).`,
+    },
+    {
+      ok: input.existingDebtWeeklyCents === 0,
+      text:
+        input.existingDebtWeeklyCents === 0
+          ? "No other debts declared."
+          : `You already pay ${usd(input.existingDebtWeeklyCents)} a week on other debts; this is counted.`,
+    },
+    {
+      ok: input.profileScore >= POLICY.minProfileScore,
+      text: `Business Health Profile score ${input.profileScore}/100.`,
+    },
+  ];
 
-  const eligible = activeOk && stakeOk && score >= POLICY.minScore && creditLimitCents > 0;
-  const approvedCents = !eligible ? 0 : withinLimit ? requestedCents : creditLimitCents;
-  const decision: Decision = !eligible ? "referred" : withinLimit ? "approved" : "approved_reduced";
-
-  let terms: FinancingResult["terms"] = null;
-  if (approvedCents > 0) {
-    const feeCents = Math.round(approvedCents * POLICY.feeRate);
-    const totalRepayCents = approvedCents + feeCents;
-    const estimatedDaysToRepay = dailySweepCents > 0 ? Math.ceil(totalRepayCents / dailySweepCents) : null;
-    terms = {
-      feeCents,
-      totalRepayCents,
-      sweepPercent: POLICY.sweepShareOfDailyReceipts * 100,
-      estimatedDaysToRepay,
-      termDays: POLICY.termDays,
-    };
-    reasons.push({
-      ok: estimatedDaysToRepay !== null && estimatedDaysToRepay <= POLICY.termDays,
-      text: `Repaying ${usd(totalRepayCents)} (including a ${usd(feeCents)} fee) at ${POLICY.sweepShareOfDailyReceipts * 100}% of daily EcoCash takings takes about ${estimatedDaysToRepay ?? "unknown"} days, within the ${POLICY.termDays}-day term.`,
-    });
+  let recommendation: Recommendation;
+  let advice: string;
+  const alternatives: string[] = [];
+  if (input.orderTotalCents <= 0 || requestedCents <= 0) {
+    recommendation = "invalid";
+    advice = "Your own money already covers this order, so there is no need to borrow.";
+  } else if (!input.consentShareProfile) {
+    recommendation = "needs_consent";
+    advice = "Tick the consent box to prepare an application. Without it, nothing is shared.";
+  } else if (ownShare < POLICY.minOwnContributionShare) {
+    recommendation = "increase_contribution";
+    advice = `Put in at least ${usd(Math.ceil(input.orderTotalCents * POLICY.minOwnContributionShare))} of your own money first.`;
+  } else if (affordabilityPct !== null && affordabilityPct <= POLICY.maxInstalmentShare * 100) {
+    recommendation = "apply";
+    advice = "The repayments fit your cash flow. You can send this application to the partner bank, which makes the decision.";
+  } else if (maxAffordablePrincipalCents >= requestedCents * 0.5 && maxAffordablePrincipalCents > 0) {
+    recommendation = "apply_smaller";
+    advice = `The full ${usd(requestedCents)} would stretch your cash flow. A smaller order with about ${usd(maxAffordablePrincipalCents)} of financing would be safer.`;
+    alternatives.push(`Order about ${usd(input.ownContributionCents + maxAffordablePrincipalCents)} of stock instead, and borrow ${usd(maxAffordablePrincipalCents)}.`);
+  } else if (input.weeklySavingCents && input.weeklySavingCents > 0) {
+    recommendation = "save_first";
+    const weeks = Math.ceil(requestedCents / input.weeklySavingCents);
+    advice = `Borrowing now would be risky for your cash flow. Saving ${usd(input.weeklySavingCents)} a week covers the gap in about ${weeks} weeks.`;
+  } else {
+    recommendation = "do_not_borrow";
+    advice = "Your records show no spare cash each week right now, so borrowing is not advised. Focus on cutting costs and fast-selling stock first.";
   }
-  if (!eligible) {
-    reasons.push({ ok: false, text: `Score ${score}/100 with the checks above, so the request goes to the bank for a manual review.` });
+  if (recommendation !== "invalid" && recommendation !== "needs_consent") {
+    if (input.weeklySavingCents && input.weeklySavingCents > 0 && recommendation !== "save_first") {
+      alternatives.push(
+        `Or save ${usd(input.weeklySavingCents)} a week: the ${usd(requestedCents)} gap would take about ${Math.ceil(requestedCents / input.weeklySavingCents)} weeks, with no fees.`,
+      );
+    }
+    alternatives.push("Or use the purchasing budget on the Restock page to buy only the most urgent stock with the money you have.");
   }
 
   return {
+    simulated: true,
+    lenderName: POLICY.lenderName,
+    orderTotalCents: input.orderTotalCents,
+    ownContributionCents: input.ownContributionCents,
+    requestedCents: Math.max(0, requestedCents),
+    feeCents,
+    adminFeeCents: requestedCents > 0 ? POLICY.adminFeeCents : 0,
+    totalRepayCents: requestedCents > 0 ? totalRepayCents : 0,
+    ...effectiveRates(Math.max(0, requestedCents), schedule),
+    schedule,
+    weeklyInstalmentCents,
+    availableWeeklyCents,
+    affordabilityPct,
+    maxAffordablePrincipalCents,
+    recommendation,
+    advice,
+    alternatives,
+    checks,
+    repaymentMethod:
+      "Fixed weekly instalments agreed with the lender and paid through an authorised channel (for example an EcoCash merchant payment or a bank transfer). No automatic deductions from your takings.",
+  };
+}
+
+export type LenderDecision = "approved" | "approved_smaller" | "referred";
+
+export interface LenderResponse {
+  simulated: true;
+  lenderName: string;
+  decision: LenderDecision;
+  approvedCents: number;
+  schedule: Instalment[];
+  totalRepayCents: number;
+  note: string;
+}
+
+/** A stand-in for the partner bank's own assessment, clearly labelled as a simulation. */
+export function simulateLenderResponse(app: Application, profileScore: number, startDate: string): LenderResponse {
+  const base = { simulated: true as const, lenderName: POLICY.lenderName };
+  if (app.recommendation === "apply" && profileScore >= POLICY.minProfileScore) {
+    return {
+      ...base,
+      decision: "approved",
+      approvedCents: app.requestedCents,
+      schedule: app.schedule,
+      totalRepayCents: app.totalRepayCents,
+      note: "Approved in this simulation. The bank would pay the supplier directly.",
+    };
+  }
+  if (
+    (app.recommendation === "apply" || app.recommendation === "apply_smaller") &&
+    profileScore >= POLICY.minProfileScore &&
+    app.maxAffordablePrincipalCents > 0
+  ) {
+    const amount = Math.min(app.requestedCents, app.maxAffordablePrincipalCents);
+    const { totalRepayCents } = costOf(amount);
+    return {
+      ...base,
+      decision: "approved_smaller",
+      approvedCents: amount,
+      schedule: buildSchedule(totalRepayCents, POLICY.termWeeks, startDate),
+      totalRepayCents,
+      note: `Approved for a smaller amount (${usd(amount)}) in this simulation, so repayments stay affordable.`,
+    };
+  }
+  return {
     ...base,
-    decision,
-    approvedCents,
-    score,
-    reasons,
-    terms,
-    metrics: {
-      activeWeeks,
-      averageWeeklyReceiptsCents: Math.round(avgWeekly),
-      creditLimitCents,
-      trendRatio: Math.round(trendRatio * 100) / 100,
-    },
+    decision: "referred",
+    approvedCents: 0,
+    schedule: [],
+    totalRepayCents: 0,
+    note: "Referred for a person at the bank to review, in this simulation. Keep recording to strengthen your profile.",
   };
 }

@@ -24,6 +24,10 @@ export interface ForecastInput {
   z?: number;
   /** Number of most recent days used for the average. */
   windowDays?: number;
+  /** Optional demand multipliers by weekday (0 = Sunday), from weekdayFactors(). */
+  weekdayFactors?: number[] | null;
+  /** Weekday of today (0 = Sunday). Needed with weekdayFactors. */
+  todayWeekday?: number;
 }
 
 export interface ForecastResult {
@@ -39,6 +43,35 @@ export interface ForecastResult {
   /** Whole days from today by which an order should be placed. 0 means today. */
   orderWithinDays: number | null;
   explanation: string;
+  /** Plain-language note about the weekly pattern used, if any. */
+  patternNote: string | null;
+  /** The numbers behind the recommendation, for the "why" panel. */
+  why: { leadTimeDemand: number; coverDays: number; leadTimeDays: number; targetStock: number } | null;
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/**
+ * Demand multipliers by weekday from a daily series ending on endDate.
+ * Returns null until there are at least three full weeks of history, so a
+ * pattern is only used once it is real (avoids overfitting a few busy days).
+ */
+export function weekdayFactors(dailySales: number[], endDate: string): number[] | null {
+  if (dailySales.length < 21) return null;
+  const overall = mean(dailySales);
+  if (overall === 0) return null;
+  const end = new Date(`${endDate}T00:00:00Z`).getUTCDay();
+  const sums = Array(7).fill(0) as number[];
+  const counts = Array(7).fill(0) as number[];
+  dailySales.forEach((v, i) => {
+    const dow = (((end - (dailySales.length - 1 - i)) % 7) + 7) % 7;
+    sums[dow]! += v;
+    counts[dow]! += 1;
+  });
+  return sums.map((s, d) => {
+    const f = counts[d] ? s / counts[d]! / overall : 1;
+    return Math.round(Math.min(2, Math.max(0.5, f)) * 100) / 100;
+  });
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -83,17 +116,49 @@ export function forecastProduct(input: ForecastInput): ForecastResult {
         stock === 0
           ? "Out of stock and no recent sales recorded, so there is nothing to base an order on yet."
           : "No sales recorded in the last two weeks, so no reorder is suggested.",
+      patternNote: null,
+      why: null,
     };
   }
 
   const leadTime = input.leadTimeDays;
+  const factors = input.weekdayFactors && input.todayWeekday !== undefined ? input.weekdayFactors : null;
+  const dow = input.todayWeekday ?? 0;
+  /** Expected units sold over the next `days` days, starting tomorrow. */
+  const demandOver = (days: number): number => {
+    if (!factors) return avg * days;
+    let total = 0;
+    for (let i = 0; i < Math.floor(days); i++) total += avg * factors[(dow + 1 + i) % 7]!;
+    const part = days - Math.floor(days);
+    if (part > 0) total += part * avg * factors[(dow + 1 + Math.floor(days)) % 7]!;
+    return total;
+  };
+  /** Days until the shelf is empty, walking forward day by day with the weekday pattern. */
+  const daysUntilEmpty = (): number => {
+    if (!factors) return stock / avg;
+    let left = stock;
+    let d = 0;
+    while (left > 0 && d < 365) {
+      const use = avg * factors[(dow + 1 + d) % 7]!;
+      if (left >= use) {
+        left -= use;
+        d += 1;
+      } else {
+        d += left / use;
+        left = 0;
+      }
+    }
+    return d;
+  };
+
   const safetyStock = z * sd * Math.sqrt(Math.max(leadTime, 1));
-  const reorderPoint = avg * leadTime + safetyStock;
-  const daysRemaining = stock / avg;
+  const leadTimeDemand = demandOver(leadTime);
+  const reorderPoint = leadTimeDemand + safetyStock;
+  const daysRemaining = daysUntilEmpty();
 
   // Order enough to cover the lead time plus the cover period, plus the
   // safety buffer, minus what is already on the shelf. Round up to packs.
-  const target = avg * (leadTime + coverDays) + safetyStock;
+  const target = demandOver(leadTime + coverDays) + safetyStock;
   const shortfall = Math.max(0, target - stock);
   const recommendedOrderQty =
     shortfall === 0 ? 0 : Math.ceil(shortfall / input.packSize) * input.packSize;
@@ -108,6 +173,14 @@ export function forecastProduct(input: ForecastInput): ForecastResult {
 
   // Latest safe day to order: when the remaining stock would hit the reorder point.
   const orderWithinDays = Math.max(0, Math.floor((stock - reorderPoint) / avg));
+
+  let patternNote: string | null = null;
+  if (factors) {
+    const busy = factors.map((f, d) => ({ f, d })).filter((x) => x.f >= 1.2).sort((a, b) => b.f - a.f);
+    if (busy.length) {
+      patternNote = `Sells more on ${busy.map((b) => WEEKDAYS[b.d]).join(" and ")} (up to ${Math.round((busy[0]!.f - 1) * 100)}% above average), so the plan allows for that.`;
+    }
+  }
 
   const explanation =
     status === "out"
@@ -128,6 +201,8 @@ export function forecastProduct(input: ForecastInput): ForecastResult {
     recommendedOrderQty: status === "ok" ? 0 : recommendedOrderQty,
     orderWithinDays: status === "ok" || status === "reorder_soon" ? orderWithinDays : 0,
     explanation,
+    patternNote,
+    why: { leadTimeDemand: round1(leadTimeDemand), coverDays, leadTimeDays: leadTime, targetStock: round1(target) },
   };
 }
 

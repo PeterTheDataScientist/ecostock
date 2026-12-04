@@ -1,0 +1,25 @@
+# Render Blueprint: one free web service that serves the API and the built app.
+# Secrets are never stored here: Render asks for them when the Blueprint is created.
+services:
+  - type: web
+    name: ecostock
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: CAIMEX_MODEL
+        value: caimex/auto
+      - key: DEMO_DAILY_REFRESH
+        value: "true"
+      # Paste your own CAIMEx key in Render (never commit it).
+      - key: CAIMEX_API_KEY
+        sync: false
+      # Optional: a Neon (free Postgres) connection string. Without it the app uses embedded PGlite.
+      - key: DATABASE_URL
+        sync: false

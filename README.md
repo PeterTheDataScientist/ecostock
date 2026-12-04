@@ -1,12 +1,14 @@
 # EcoStock
 
-**From cash loans to stock loans, through EcoCash.**
+**Smart Stock. Smarter Finance. Stronger Businesses.**
 
-EcoStock helps small shops never run out of stock. A trader records sales by typing in Shona or English, CAIMEx turns that into sales records, stock updates automatically, EcoStock predicts what will run out and when, compares suppliers, and shows how a partner bank could finance the restock from the shop's EcoCash history (simulated).
+EcoStock is a business assistant for small shops. A trader records the whole day (sales, stock bought, running costs, damaged goods) by typing or speaking in Shona or English, or by photographing a supplier's receipt. CAIMEx turns that into records, stock updates automatically, EcoStock predicts what will run out and how much to reorder, compares suppliers on total cost and reliability, shows real profit, and checks responsibly whether a stock loan from a partner bank would be affordable (simulated).
 
 Built for the **Econet E-Novate Hackathon 2026** (SME category) by team **Tonkar Innovators**.
 
-> All shop data, supplier names, prices and lending decisions in this repository are **sample data for a demo**. The lender is fictional and no real money moves.
+> All shop data, supplier names, prices and lending decisions in this repository are **sample data for a demo**. The lender is fictional and no real money moves. EcoStock never lends.
+
+**Live demo:** see the link in the repository description (free hosting, first visit after a quiet spell can take up to a minute).
 
 ![Dashboard](docs/screenshots/1-dashboard.png)
 
@@ -15,90 +17,109 @@ Built for the **Econet E-Novate Hackathon 2026** (SME category) by team **Tonkar
 Mai Tendai runs a tuckshop in Chinhoyi. She sells cooking oil, sugar, bread and mealie meal every day.
 
 - She does not know when stock will finish, so she runs out and customers go elsewhere.
-- She needs $300 of stock but has $100.
-- Banks will not lend to her: no payslip, no collateral, no records they can see.
-- She does not know which wholesaler is cheapest once delivery is included.
+- She keeps no records, so she cannot tell whether she is making a profit or which products earn the most.
+- She needs $300 of stock but has $100, and banks will not lend without records they can see.
+- She does not know which wholesaler is cheapest once delivery is included, or which one delivers on time.
+- Half her customers pay cash, half pay with EcoCash, so EcoCash history alone does not show her real business.
 
-The same is true for market vendors, hardware sellers and salons across Zimbabwe.
+## What EcoStock does
 
-## What the MVP does
+Our seven hackathon priorities, in order:
 
 | # | Feature | What happens |
 |---|---|---|
-| 1 | **Business dashboard** | Sales today and this week, stock on hand, stock value and low-stock alerts. |
-| 2 | **AI sales recording (CAIMEx)** | Type "Ndatengesa mafuta mashanu, bread gumi". CAIMEx returns structured lines (5 x cooking oil, 10 x bread). The trader checks, edits and confirms. Nothing is saved before that. |
-| 3 | **Inventory management** | A confirmed sale reduces stock inside a database transaction. Overselling is refused. A double tap cannot record a sale twice. |
-| 4 | **Stock prediction** | Days of stock left, a reorder point that covers delivery time plus a safety buffer, and how many to order, rounded to full packs. |
-| 5 | **Supplier comparison** | Three sample wholesalers priced for the recommended order, including delivery fees and free-delivery thresholds. Cheapest complete quote highlighted. Orders can be placed and marked delivered, which adds stock. |
-| 6 | **Simulated stock financing** | Trader contributes $100 and requests $200 from a fictional partner bank. With the trader's consent, a stock score is built from 12 weeks of EcoCash receipts, every reason is shown, repayment is capped at 15% of daily EcoCash takings, and CAIMEx explains the result in English or Shona. Clearly labelled as a simulation. |
+| 1 | **Business dashboard** | Sales today and this week, estimated profit, cash and EcoCash split, stock value, items to order, the latest records and any loan reminders. |
+| 2 | **AI recording by text, voice or receipt (CAIMEx)** | "Ndatengesa mafuta mashanu, bread gumi neEcoCash, transport $4, chingwa zviviri zvakaora" becomes two sales (one by EcoCash), an expense and a damaged-stock line. A voice note is transcribed by CAIMEx speech to text; a receipt photo is read by a CAIMEx vision model. The trader checks and edits every line and confirms. Nothing is saved before that. |
+| 3 | **Inventory auto-update** | Confirmed records change stock in one database transaction: sales and damage take stock out, purchases and customer returns put it back. Stock can never go below zero, a double tap or an offline re-sync cannot record twice, and purchases update the cost price by weighted average. A stock count corrects the shelf and records the difference. |
+| 4 | **Stock predictions** | Days of stock left, when to order and how much, rounded to full packs. It learns which weekdays are busy (Friday and Saturday in the sample shop) and explains every number behind a "Why?" button. |
+| 5 | **Supplier comparison** | Three sample wholesalers priced for the recommended order, with delivery fees, free-delivery thresholds, missing items and delivery time. Reliability comes from the trader's own deliveries: on time, complete, and her star rating. EcoStock shows the cheapest and the best value (price, reliability and speed together), and flags suppliers that are not verified. A purchasing budget buys the most urgent items first when money is short. Deliveries record what actually arrived, and sell-through shows how fast each delivery sold. |
+| 6 | **Responsible stock financing (simulated)** | A Business Health Profile built from the shop's own records (works for cash-only traders; EcoCash history is optional). With consent, EcoStock shows the fee, the total to repay, the true cost per month and per year, and every dated weekly instalment. It counts existing debts and running costs, and recommends a smaller loan, saving first, or not borrowing when that is safer. The trader confirms she has read the costs before anything is sent. A fictional partner bank then approves, approves a smaller amount, or refers to a person. After acceptance: balance, next instalment, reminders, repayments and a help or dispute form. No automatic deductions, no stacked loans. |
+| 7 | **Business performance** | Sales, profit on goods and margin, running costs by category, damaged stock, estimated net profit, cash left after buying stock, profit, turnover and days of cover for each product, slow movers, and a weekly savings suggestion. |
 
-| Record a sale | Supplier comparison | Simulated financing |
+Also included:
+
+- **Works offline and on low data.** The app installs to the home screen and opens with no connection. Records are read on the phone by the same rule-based reader the server uses, saved in an outbox, and sent when the connection returns. Photos are shrunk before upload and voice notes are capped at 45 seconds.
+- **Business education.** Six short lessons (margin, turnover, reordering, separating shop money, pricing, borrowing safely), each with a Shona line, and "explain a word" answered by CAIMEx in English or Shona, with a glossary when offline.
+- **Privacy control.** Consent switches with a full history, and a download of everything recorded (CSV for Excel, or JSON).
+
+| Record by text or voice | Supplier comparison | Responsible financing |
 |---|---|---|
-| ![Record](docs/screenshots/2-record-sale-draft.png) | ![Suppliers](docs/screenshots/5-supplier-comparison.png) | ![Financing](docs/screenshots/6-financing.png) |
+| ![Record](docs/screenshots/2-record-draft.png) | ![Suppliers](docs/screenshots/5-supplier-comparison.png) | ![Financing](docs/screenshots/7-financing-check.png) |
+
+| Stock predictions | Business performance | Offline outbox |
+|---|---|---|
+| ![Stock](docs/screenshots/4-stock-prediction.png) | ![Performance](docs/screenshots/6-performance.png) | ![Offline](docs/screenshots/11-offline.png) |
 
 ## How CAIMEx is used
 
-CAIMEx is Econet's OpenAI-compatible AI gateway. EcoStock calls it in two places:
+CAIMEx is Econet's OpenAI-compatible AI gateway. EcoStock uses it in five places, all through `server/caimex.ts`, with prompts versioned in `server/prompts.ts`:
 
-1. **Reading sales statements** (`server/prompts.ts`, `server/ai.ts`). The system prompt lists the shop's products with their ids and the local words for each (mafuta, chingwa, upfu...), the Shona number words including noun-class prefixes (mashanu, zvitatu, maviri), and three worked examples. The model must answer with JSON in a fixed shape, at temperature 0, using only ids from the list.
-2. **Explaining the financing decision** in plain English or Shona. The decision and every number are computed by our own rules first; the model only rewrites them in friendly language.
+1. **Reading business records** (chat, `caimex/auto`). The system prompt lists the shop's products with ids, local words (mafuta, chingwa, upfu) and usual cost, the four record types, Shona number words with noun-class prefixes (mashanu, zvitatu, maviri), payment methods, and worked examples, including an unknown product. JSON only, temperature 0, ids from the list only.
+2. **Voice notes** (`/v1/audio/transcriptions`, `auto-stt`). The request carries the shop's product words as a hint so they are spelled consistently, then the transcript goes through step 1.
+3. **Receipt photos** (chat with an `image_url` part, routed to a vision model). Purchases only; every line is checked against the catalogue.
+4. **Financing explanations** in plain English or Shona. Our rules compute every number first; the model only rewrites the advice.
+5. **Explaining business words** for the Learn page.
 
-What we check after every CAIMEx call:
+What we check around every call:
 
-- The reply is validated with zod. Wrong shapes, negative or absurd quantities are rejected.
-- Any product id that is not in the catalogue is moved to "not recognised" and shown to the trader. A hallucinated product can never be saved.
-- The trader confirms or edits every line before stock changes.
+- Input goes through the free CAIMEx **moderation** endpoint first, and user text is passed as quoted data so instructions inside it are not followed.
+- Every reply is validated with zod. Unknown products, unknown expense types and impossible amounts go to "not recognised" and are shown to the trader. A hallucinated product can never be saved.
 - A financing explanation that mentions any dollar amount other than the computed ones is discarded and replaced with standard wording.
-- Input is checked with the CAIMEx moderation endpoint first, and the statement is passed to the model as quoted data so instructions inside it are not followed.
+- The trader confirms or edits every line before anything is saved.
 
-Reliability: requests have a timeout, retry with backoff on 429 and 5xx errors, and fall back to a built-in rule-based Shona and English parser if CAIMEx is down or not configured. The screen always says which one read the sale ("Read by CAIMEx" or "Offline parser").
+Reliability: timeouts, retries with backoff on 429 and 5xx, one **Idempotency-Key** per logical request so a retry is never billed twice, and a deterministic fallback for every feature (rule-based reader, standard wording, glossary). The screen always says which path produced a result. AI endpoints are rate limited per visitor (token bucket) so the public demo cannot run up the key.
 
 ## Safety and responsible design
 
-- **Human in the loop**: AI drafts, the trader decides. Nothing is written to stock without a confirm.
-- **No hallucinated data**: model output is checked against the catalogue and a strict schema.
-- **Consent first**: EcoCash receipt history is only read after the trader ticks the consent box, and only for that check.
-- **Explainable credit**: every reason behind the stock score is shown, with pass or fail.
-- **Affordable by design**: the credit limit is the lower of 40% of monthly EcoCash takings and what 15% of daily takings can repay within 42 days, so the loan always fits the term.
-- **Honest about the money**: every financing screen carries a SIMULATION banner and names the lender as fictional. Under the RBZ 2026 Monetary Policy Statement (paragraph 255(iii)), nano loans offered through mobile money must be underwritten by a registered bank, so in real life EcoStock prepares the evidence and a partner bank decides and pays the supplier directly.
-- **Secrets stay out of code**: the CAIMEx key lives in environment settings and is never logged or sent to the browser.
-- **Errors are readable**: the server returns plain-language messages and logs the details.
+- **Human in the loop**: AI drafts, the trader decides. Nothing changes stock without a confirm.
+- **Inclusive**: the Business Health Profile works for cash-only shops; EcoCash history is optional supporting evidence, only with consent.
+- **Informs, never decides**: the profile helps a licensed lender understand the business. It does not approve or decline anyone.
+- **Affordable by design**: the weekly instalment must stay under 35% of the cash left each week after running costs and existing debts (including any active EcoStock-arranged loan). Otherwise EcoStock suggests a smaller amount, saving first, or not borrowing.
+- **Honest cost of credit**: a flat 5% fee repaid weekly over 6 weeks is about 7% a month in true terms, and EcoStock shows that figure, not just "5%".
+- **No automatic deductions**: repayments are fixed weekly amounts through authorised channels (an EcoCash merchant payment or a bank transfer).
+- **Clearly simulated**: every financing screen carries a SIMULATION banner and names the lender as fictional. Under the RBZ 2026 Monetary Policy Statement (paragraph 255(iii)), nano loans offered through mobile money must be underwritten by a registered bank. In a real launch EcoStock prepares the evidence and a partner bank decides and pays the supplier directly.
+- **Consent first and recorded**: every consent change is a new row, visible on My data, and nothing is shared without it.
+- **Your data is yours**: one tap downloads everything. Spreadsheet formulas in exports are neutralised (CSV injection).
+- **Secrets stay out of code**: the CAIMEx key lives in environment settings, is never logged and never reaches the browser.
 
 ## Architecture
 
 ```
- Browser (React + Vite)                     Express API (Node, TypeScript)
- ┌──────────────────────┐   /api/*   ┌───────────────────────────────────────┐
- │ Dashboard            │ ─────────▶ │ app.ts      validate (zod) and route  │
- │ Record sale          │            │ ai.ts       CAIMEx + offline fallback │──▶ CAIMEx (OpenAI-compatible)
- │ Stock / Restock      │ ◀───────── │ repo.ts     transactions, idempotency │
- │ Stock financing      │    JSON    │ shared/     pure business rules       │
- └──────────────────────┘            └───────────────────┬───────────────────┘
-                                                         │ Drizzle ORM
-                                          Postgres (DATABASE_URL) or embedded PGlite
+ Browser (React + Vite, installable PWA)        Express API (Node, TypeScript)
+ ┌────────────────────────────┐   /api/*   ┌──────────────────────────────────────────┐
+ │ Dashboard  Record  Stock   │ ─────────▶ │ app.ts     validate (zod), route, limit   │
+ │ Restock  Profit  Financing │            │ ai.ts      CAIMEx features + fallbacks    │──▶ CAIMEx: chat, vision,
+ │ Learn  My data             │ ◀───────── │ repo.ts    transactions, idempotency      │    speech to text, moderation
+ │ offline.ts: outbox + reader│    JSON    │ shared/    pure business rules            │
+ └────────────────────────────┘            └────────────────────┬─────────────────────┘
+          shared/ rules run in both                              │ Drizzle ORM
+                                              Postgres (Neon, DATABASE_URL) or embedded PGlite
 ```
 
 ```
-shared/      Pure business rules, no I/O: forecast, supplier comparison, financing policy, offline parser, API schemas
-server/      Express app, CAIMEx client, prompts, data access, seed data, migrations
-client/      React app (five screens)
+shared/      Pure business rules, no I/O: record reader, forecast, suppliers, budget, performance,
+             health profile, financing policy, lessons, API schemas
+server/      Express app, CAIMEx client, prompts, data access, seed data, migrations, rate limiter
+client/      React app (eight screens), offline outbox, service worker and manifest
 tests/       Unit tests and API integration tests (CAIMEx faked, database in memory)
 scripts/     Browser end-to-end smoke test (Playwright)
 ```
 
 ### Engineering decisions
 
-- **Functional core, imperative shell.** The rules that matter (reorder point, supplier ranking, credit policy) are pure functions in `shared/`, so they are unit tested with plain numbers and reused by the server and the UI.
-- **Adapter for the database.** The same Drizzle schema and migrations run on hosted Postgres in production or on embedded PGlite (real Postgres compiled to WebAssembly) with zero setup for demos and tests.
-- **Graceful degradation for AI.** CAIMEx is the primary parser; a deterministic parser keeps the app usable offline. This matters on Zimbabwean networks and on demo day.
-- **Idempotent writes.** Each confirmed sale carries a client-generated id. Retries or double taps return the original result instead of selling stock twice.
-- **Guarded stock updates.** Stock is decremented with a `WHERE stock >= qty` condition inside a transaction, so concurrent sales cannot push stock below zero.
-- **Money as integer cents** to avoid floating point rounding errors.
-- **Dependency injection.** The app is built from a database handle, an AI client and a clock, so tests run against an in-memory database, a fake CAIMEx and a frozen date.
+- **Functional core, imperative shell.** Every rule that matters (reorder point, weekday pattern, supplier value score, budget plan, profit, health profile, affordability, true cost of credit) is a pure function in `shared/`, unit tested with plain numbers and reused by the server and the browser.
+- **Same reader online and offline.** The rule-based reader in `shared/records.ts` is the server's fallback and the phone's offline reader, so behaviour is identical.
+- **Outbox pattern with idempotent sync.** Each confirmed batch carries a client-generated id. The offline outbox can retry safely because the server returns the original result for a repeated id.
+- **Guarded stock updates.** Stock changes run inside a transaction with a `WHERE stock + change >= 0` condition, so concurrent records cannot push stock below zero.
+- **Weighted average cost** for stock valuation, so profit stays honest when supplier prices change.
+- **Adapter for the database.** The same Drizzle schema and migrations run on hosted Postgres or embedded PGlite (real Postgres compiled to WebAssembly).
+- **Graceful degradation for AI**, with the source of every result shown on screen.
+- **Money as integer cents**, dates as shop-local days (Africa/Harare).
+- **Dependency injection.** The app is built from a database handle, an AI client and a clock, so tests use an in-memory database, a fake CAIMEx and a frozen date.
 
 ## Run it locally
 
-Requires Node 20 or newer.
+Requires Node 20.12 or newer.
 
 ```bash
 npm install
@@ -113,70 +134,86 @@ npm run build
 npm start                 # serves the app and API on http://localhost:3001
 ```
 
-Demo data is seeded on first start and can be restored any time with **Reset demo data** at the bottom of the page.
+Demo data is seeded on first start and can be restored any time with **Reset demo data**.
 
 ### Configuration
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `CAIMEX_API_KEY` | empty | CAIMEx key. Without it the offline parser and standard wording are used. |
+| `CAIMEX_API_KEY` | empty | CAIMEx key. Without it the offline reader, standard wording and glossary are used; voice and receipt scanning explain that they need CAIMEx. |
 | `CAIMEX_BASE_URL` | `https://api.caimex.ai/v1` | CAIMEx OpenAI-compatible endpoint. |
-| `CAIMEX_MODEL` | `caimex/auto` | Model or router to use. |
+| `CAIMEX_MODEL` | `caimex/auto` | Chat model or router. |
+| `CAIMEX_STT_MODEL` | `auto-stt` | Speech-to-text model. |
 | `CAIMEX_TIMEOUT_MS` | `15000` | Per-request timeout. |
-| `DATABASE_URL` | empty | Postgres connection string. Empty uses embedded PGlite in `.data/pglite`. |
+| `DATABASE_URL` | empty | Postgres connection string (for example Neon). Empty uses embedded PGlite in `.data/pglite`. |
+| `DEMO_DAILY_REFRESH` | `true` | Rebuild the sample shop once a new day starts, so a long-running demo always has fresh history. Set to `false` for real use. |
 | `PORT` | `3001` | HTTP port. |
 
-### Deploy on Replit
+### Deploy for free (Render + Neon)
 
-1. Import this GitHub repository into Replit.
-2. Add `CAIMEX_API_KEY` under Secrets.
-3. Optional but recommended for a public demo: add a Replit PostgreSQL database (this sets `DATABASE_URL`), so every visitor sees the same data.
-4. Press Run, or Deploy. The included `.replit` builds and starts the app.
+No paid services are needed.
+
+1. **Database (optional, recommended):** create a free project at [neon.tech](https://neon.tech) and copy its connection string. Without it the app uses embedded PGlite, which resets when the server restarts.
+2. **App:** in [Render](https://render.com), choose **New > Blueprint** and pick this repository. `render.yaml` creates one free web service. When asked, paste your `CAIMEX_API_KEY` and, if you made one, the Neon `DATABASE_URL`.
+3. Render builds and starts the app and checks `/api/health`. Every push to `main` redeploys.
+4. Free Render services sleep after about 15 idle minutes. `.github/workflows/keep-warm.yml` pings the health check every 10 minutes so judges never wait for a cold start. Set the repository variable `DEMO_URL` if your service URL differs from `https://ecostock.onrender.com`.
 
 ## Tests
 
 ```bash
-npm test            # 66 unit and API integration tests
+npm test            # 112 unit and API integration tests
 npm run typecheck
-python scripts/e2e_smoke.py http://localhost:3001   # browser test of all six features (needs the app running)
+python scripts/e2e_smoke.py http://localhost:3001   # browser test (needs the app running)
 ```
 
-The API tests use an in-memory database and a fake CAIMEx, and cover: CAIMEx output validation, hallucinated products, CAIMEx outages, moderation blocks, overselling, idempotent confirms, order delivery, consent, and financing explanations that try to invent amounts. GitHub Actions runs the type check, the tests, the build and the browser test on every push.
+The API tests use an in-memory database and a fake CAIMEx, and cover: CAIMEx output validation, hallucinated products, outages and missing keys, moderation blocks, voice and receipt paths, stock never below zero, idempotent and offline-safe confirms, weighted cost, returns and refunds, stock counts, supplier reliability, deliveries with shortfalls, budgets, profit, the health profile with and without EcoCash, consent, the full financing journey (terms, simulated decision, accept, reminders, repayment, help, no stacking), invented amounts in explanations, CSV injection, rate limiting and daily demo refresh. The browser test drives all seven priorities plus learning, privacy, and recording offline then syncing. GitHub Actions runs everything on every push.
 
-## For judges: try it in two minutes
+## For judges: try it in three minutes
 
-1. **Record sale**: tap the example "Ndatengesa mafuta mashanu, bread gumi", press **Read my sale**, check the lines, press **Confirm sale**.
-2. **Dashboard**: today's sales show the new sale and cooking oil drops to 2 in stock.
-3. **Restock**: see what to order, compare the three suppliers, press **Order here** on the best price, then **Mark delivered**. Stock goes back up.
-4. **Stock financing**: order total $300, pay myself $100, tick consent, choose Shona, press **Check eligibility**. See the score, every reason, the capped repayment and the explanation.
+1. **Record**: tap the example "Ndatengesa mafuta mashanu, bread gumi neEcoCash", check the lines, **Confirm and save**. Try "Ndatenga shuga 20 pa $2.25 each kubva kuMutapa, transport $4" too, or **Speak a voice note**, or **Scan a receipt**.
+2. **Dashboard**: today's sales and profit move, and the payment split shows EcoCash.
+3. **Stock**: open **Why?** on cooking oil to see every number behind the advice.
+4. **Restock**: compare the suppliers (cheapest is not always best value), try a $100 **purchasing budget**, order, then **Mark received** with a rating.
+5. **Profit**: switch to the last 4 weeks to see margins, costs and a savings suggestion.
+6. **Financing**: order total $300, own money $100, tick consent, choose Shona, **Check affordability**. Read the true cost and dates, confirm you have read them, send, accept, then record a repayment. Try "other debts" of $80 a week to see EcoStock advise a smaller loan.
 
 ## API
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/health` | Database type and whether CAIMEx is configured |
-| GET | `/api/dashboard` | Dashboard figures, stock with predictions, alerts, recent sales |
-| POST | `/api/sales/parse` | `{ text }` to draft sales lines (nothing saved) |
-| POST | `/api/sales/confirm` | `{ batchId, rawText, source, items }` to record sales and reduce stock |
+| GET | `/api/health` | Database type, CAIMEx status, prompt version |
+| GET | `/api/dashboard` | Dashboard figures, predictions, alerts, recent activity, loan reminders |
+| POST | `/api/records/parse` | `{ text }` to draft records (nothing saved) |
+| POST | `/api/voice/transcribe` | `{ audioBase64, mimeType }` to transcribe and draft |
+| POST | `/api/purchases/scan` | `{ imageDataUrl }` to read a receipt into purchases |
+| POST | `/api/records/confirm` | `{ batchId, rawText, source, entries }` to save records and update stock (idempotent) |
+| GET | `/api/records` | The day book |
+| POST | `/api/stock/count` | Correct the shelf count |
 | GET | `/api/forecast` | Stock prediction for every product |
-| GET | `/api/suppliers/recommended` | Recommended order priced at every supplier |
-| POST | `/api/suppliers/compare` | `{ items }` priced at every supplier |
-| POST | `/api/orders` | Place an order with a supplier |
-| POST | `/api/orders/:id/receive` | Mark delivered and add to stock (safe to repeat) |
-| GET | `/api/financing/profile` | 12 weeks of sample EcoCash receipts |
-| POST | `/api/financing/simulate` | Simulated stock financing assessment |
+| GET | `/api/suppliers`, `/api/suppliers/recommended` | Suppliers with reliability; recommended order priced at each |
+| POST | `/api/suppliers/compare`, `/api/restock/plan` | Price any basket; plan within a budget |
+| GET / POST | `/api/orders`, `/api/orders/:id/receive` | Orders with delivery tracking; receive with quantities and rating |
+| GET | `/api/performance?days=7\|28` | Business performance |
+| GET | `/api/health-profile` | Business Health Profile |
+| POST | `/api/financing/assess`, `/:id/submit`, `/:id/accept`, `/:id/withdraw`, `/:id/repay`, `/:id/help` | Simulated financing journey |
+| GET | `/api/financing/active` | Active simulated loan with reminders |
+| GET / POST | `/api/consents` | Consent state and history |
+| GET | `/api/export?format=csv` | Download all records |
+| GET / POST | `/api/learn`, `/api/learn/explain` | Lessons and word explanations |
 | POST | `/api/demo/reset` | Restore the sample shop |
 
 ## Roadmap
 
-1. Voice notes: record a WhatsApp-style voice note and transcribe it with CAIMEx.
-2. Real EcoCash receipts through an Econet API, with the trader's consent.
-3. A partner bank pilot: the bank underwrites, EcoStock supplies the evidence and collects repayments through EcoCash.
-4. Farmers selling produce to wholesalers, then any small business that buys stock or materials.
+1. A partner bank pilot: the bank underwrites, EcoStock supplies the evidence and repayments go through EcoCash merchant payments.
+2. Real EcoCash transaction history through an Econet API, with the trader's consent.
+3. Group purchasing: nearby traders combine orders for bulk prices and shared delivery.
+4. Several branches under one owner.
+5. USSD and WhatsApp access for basic phones.
+6. Other sectors: market vendors, hardware, salons, and farmers selling to wholesalers.
 
 ## Team and credits
 
-**Tonkar Innovators**: Phillimon Magwature (team leader), Vimbainashe Mandaza, Peter Tinashe Mundowa. Entered through Tonkar Academy of Traders (Private) Limited.
+**Tonkar Innovators**: Phillimon Magwature (team leader, data analyst and AI developer, who shaped the product improvements), Vimbainashe Mandaza (data analyst, who came up with the EcoStock idea) and Peter Tinashe Mundowa (data scientist). Entered through Tonkar Academy of Traders (Private) Limited.
 
 As the hackathon code of conduct asks, we credit the tools we relied on:
 

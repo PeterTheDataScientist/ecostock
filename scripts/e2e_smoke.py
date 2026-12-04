@@ -1,6 +1,7 @@
 """
-Browser smoke test: drives the built app like a trader would, through all six
-MVP features, and saves a screenshot of each screen to ./screenshots.
+Browser smoke test: drives the built app like a trader would, through the
+seven hackathon priorities plus the extras (offline records, learning, privacy),
+and saves a screenshot of each screen to ./screenshots.
 
 Usage (with the app running, e.g. `npm run build && npm start`):
     pip install playwright && python -m playwright install chromium
@@ -17,67 +18,142 @@ os.makedirs(OUT, exist_ok=True)
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    context = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = context.new_page()
     errors = []
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("dialog", lambda d: d.accept())
+
+    # Start from the sample shop every run.
+    page.goto(f"{BASE}/#/dashboard")
+    page.get_by_role("button", name="Reset demo data").first.click()
 
     # 1. Dashboard
     page.goto(f"{BASE}/#/dashboard")
     expect(page.get_by_text("Sales today")).to_be_visible()
-    expect(page.get_by_text("Running low")).to_be_visible()
+    expect(page.get_by_text("Estimated profit, 7 days")).to_be_visible()
+    expect(page.get_by_text("Order soon")).to_be_visible()
     page.screenshot(path=f"{OUT}/1-dashboard.png", full_page=True)
 
-    # 2 + 3. Record a sale in Shona/English, confirm, stock goes down
-    page.get_by_role("link", name="Record sale").click()
-    page.get_by_label("What did you sell?").fill("Ndatengesa mafuta mashanu, bread gumi")
-    page.get_by_role("button", name="Read my sale").click()
-    expect(page.get_by_text("Check and confirm")).to_be_visible()
+    # 2 + 3. Record the whole business in Shona and English, confirm, stock updates
+    page.get_by_role("link", name="Record", exact=True).click()
+    page.get_by_label("What happened in the shop? (Shona or English)").fill(
+        "Ndatengesa mafuta mashanu, bread gumi neEcoCash, transport $4, chingwa zviviri zvakaora"
+    )
+    page.get_by_role("button", name="Read my records").click()
+    expect(page.get_by_text("Check before saving")).to_be_visible()
     expect(page.get_by_label("Quantity of Cooking oil 2L")).to_have_value("5")
-    expect(page.get_by_label("Quantity of Bread loaf")).to_have_value("10")
-    page.screenshot(path=f"{OUT}/2-record-sale-draft.png", full_page=True)
-    page.get_by_role("button", name="Confirm sale").click()
-    expect(page.get_by_text("Recorded: 5 x Cooking oil 2L, 10 x Bread loaf. Stock updated.")).to_be_visible()
-    page.screenshot(path=f"{OUT}/3-sale-recorded.png", full_page=True)
+    expect(page.get_by_label("Quantity of Bread loaf").first).to_have_value("10")
+    page.screenshot(path=f"{OUT}/2-record-draft.png", full_page=True)
+    page.get_by_role("button", name="Confirm and save").click()
+    expect(page.get_by_text("Recorded 2 sales, 1 expense, 1 stock change.")).to_be_visible()
+    page.screenshot(path=f"{OUT}/3-recorded.png", full_page=True)
 
-    # 4. Stock prediction
+    # Add a purchase by hand
+    page.get_by_role("tab", name="Add by hand").click()
+    page.get_by_label("Type").select_option("purchase")
+    page.get_by_label("Product").select_option(label="Sugar 2kg")
+    page.get_by_label("Quantity", exact=True).fill("10")
+    page.get_by_role("button", name="Add line").click()
+    page.get_by_role("button", name="Confirm and save").click()
+    expect(page.get_by_text("Recorded 1 purchase.")).to_be_visible()
+
+    # 4. Stock prediction with the reasons
     page.get_by_role("link", name="Stock", exact=True).click()
     expect(page.get_by_text("Stock and predictions")).to_be_visible()
     expect(page.get_by_text("Order now").first).to_be_visible()
+    page.get_by_text("Why?").first.click()
+    expect(page.get_by_text("Safety buffer for busy days").first).to_be_visible()
     page.screenshot(path=f"{OUT}/4-stock-prediction.png", full_page=True)
 
-    # 5. Supplier comparison, order, delivery
+    # 5. Supplier comparison, budget, order, delivery with rating
     page.get_by_role("link", name="Restock").click()
-    expect(page.get_by_text("Compare suppliers")).to_be_visible()
-    expect(page.get_by_text("Best price")).to_be_visible()
+    expect(page.get_by_text("Compare 3 sample suppliers")).to_be_visible()
+    expect(page.get_by_text("Cheapest", exact=True)).to_be_visible()
+    expect(page.get_by_text("Best value", exact=True)).to_be_visible()
     page.screenshot(path=f"{OUT}/5-supplier-comparison.png", full_page=True)
-    page.locator(".quote-best").get_by_role("button", name="Order here").click()
+    page.get_by_role("button", name="Plan my buying").click()
+    expect(page.get_by_text("Buy now")).to_be_visible()
+    page.locator(".quote").filter(has=page.locator(".tag-best")).get_by_role("button", name="Order with my money").click()
     expect(page.get_by_text("placed with")).to_be_visible()
-    page.get_by_role("button", name="Mark delivered").first.click()
-    expect(page.get_by_text("delivered. Stock updated.")).to_be_visible()
+    page.get_by_role("button", name="Mark received").first.click()
+    page.get_by_role("button", name="Save delivery").click()
+    expect(page.get_by_text("On time").first).to_be_visible()
 
-    # 6. Simulated financing, from the dashboard demo numbers ($100 own + $200 requested)
-    page.get_by_role("link", name="Stock financing").click()
+    # 7. Business performance
+    page.get_by_role("link", name="Profit").click()
+    expect(page.get_by_text("Business performance")).to_be_visible()
+    expect(page.get_by_text("How each product is doing")).to_be_visible()
+    page.get_by_role("tab", name="Last 4 weeks").click()
+    expect(page.get_by_text("Savings suggestion")).to_be_visible()
+    page.screenshot(path=f"{OUT}/6-performance.png", full_page=True)
+
+    # 6. Responsible financing: health profile, consent, costs, schedule, simulated lender, accept, repay
+    page.get_by_role("link", name="Financing").click()
     expect(page.get_by_text("SIMULATION", exact=True)).to_be_visible()
-    page.get_by_label("Stock order total (US$)").fill("300")
-    page.get_by_label("I will pay myself (US$)").fill("100")
-    expect(page.get_by_text("Requesting from partner bank:")).to_contain_text("$200.00")
-    page.get_by_role("button", name="Check eligibility").click()
+    expect(page.get_by_text("Business Health Profile").first).to_be_visible()
+    page.get_by_label("Stock order total ($)").fill("300")
+    page.get_by_label("Your own money towards it ($)").fill("100")
+    page.get_by_role("button", name="Check affordability").click()
     expect(page.get_by_text("Consent needed")).to_be_visible()
-    page.get_by_label("I agree to let the partner bank see my EcoCash receipt history for this check only.").check()
+    page.get_by_label("I agree to share my Business Health Profile").check()
     page.get_by_label("Shona").check()
-    page.get_by_role("button", name="Check eligibility").click()
+    page.get_by_role("button", name="Check affordability").click()
+    expect(page.get_by_text("Affordable: you can apply")).to_be_visible()
+    expect(page.get_by_role("heading", name="Repayment dates")).to_be_visible()
+    page.screenshot(path=f"{OUT}/7-financing-check.png", full_page=True)
+    page.get_by_label("I have read the total cost and the repayment dates").check()
+    page.get_by_role("button", name="Send to Demo Partner Bank").click()
     expect(page.get_by_text("Approved (simulated)")).to_be_visible()
-    page.screenshot(path=f"{OUT}/6-financing.png", full_page=True)
+    page.get_by_role("button", name="Accept this offer").click()
+    expect(page.get_by_text("Your stock loan (simulated)")).to_be_visible()
+    page.get_by_role("button", name="Record a repayment (simulation)").click()
+    expect(page.get_by_text("Paid", exact=True).first).to_be_visible()
+    page.screenshot(path=f"{OUT}/8-financing-tracker.png", full_page=True)
 
-    # Mobile view of the dashboard
+    # Learn
+    page.get_by_role("link", name="Learn").click()
+    expect(page.get_by_text("Know your profit on each item")).to_be_visible()
+    page.get_by_label("Word or phrase").fill("margin")
+    page.get_by_role("button", name="Explain").click()
+    expect(page.locator(".explain")).to_be_visible()
+    page.screenshot(path=f"{OUT}/9-learn.png", full_page=True)
+
+    # Privacy and data download
+    page.get_by_role("link", name="My data").click()
+    expect(page.get_by_role("heading", name="Your consent")).to_be_visible()
+    expect(page.get_by_role("link", name="Day book (CSV, opens in Excel)")).to_be_visible()
+    page.screenshot(path=f"{OUT}/10-my-data.png", full_page=True)
+
+    # Offline: record with no connection, it waits on the phone, then syncs
+    page.get_by_role("link", name="Record", exact=True).click()
+    expect(page.get_by_role("heading", name="Record your business")).to_be_visible()
+    context.set_offline(True)
+    page.get_by_label("What happened in the shop? (Shona or English)").fill("sold 2 salt")
+    page.get_by_role("button", name="Read my records").click()
+    expect(page.get_by_text("On-phone reader (offline)")).to_be_visible()
+    page.get_by_role("button", name="Confirm and save").click()
+    expect(page.get_by_text("Saved on this phone.")).to_be_visible()
+    expect(page.get_by_text("1 record waiting to send.")).to_be_visible()
+    page.screenshot(path=f"{OUT}/11-offline.png", full_page=True)
+    context.set_offline(False)
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(page.get_by_text("Sent 1 saved record")).to_be_visible(timeout=15000)
+    # The offline network errors above are expected; ignore them.
+    errors = [e for e in errors if "Failed to fetch" not in e and "ERR_INTERNET_DISCONNECTED" not in e]
+
+    # Mobile view of the dashboard and record screen
     mobile = browser.new_page(viewport={"width": 390, "height": 844})
     mobile.goto(f"{BASE}/#/dashboard")
     expect(mobile.get_by_text("Sales today")).to_be_visible()
-    mobile.screenshot(path=f"{OUT}/7-mobile-dashboard.png", full_page=True)
+    mobile.screenshot(path=f"{OUT}/12-mobile-dashboard.png", full_page=True)
+    mobile.goto(f"{BASE}/#/record")
+    expect(mobile.get_by_role("heading", name="Record your business")).to_be_visible()
+    mobile.screenshot(path=f"{OUT}/13-mobile-record.png", full_page=True)
 
     browser.close()
     if errors:
         print("Console errors:", errors)
         sys.exit(1)
-    print("E2E smoke passed: all six features exercised")
+    print("E2E smoke passed: all seven priorities plus offline, learning and privacy exercised")

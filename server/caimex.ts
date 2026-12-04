@@ -16,14 +16,18 @@
 export interface LlmClient {
   readonly configured: boolean;
   readonly model: string;
-  chatJson(system: string, user: string): Promise<unknown>;
+  /** Chat completion that must return JSON. Optionally with one image (data URL or https URL). */
+  chatJson(system: string, user: string, imageUrl?: string): Promise<unknown>;
   moderate(text: string): Promise<{ available: boolean; flagged: boolean; categories: string[] }>;
+  /** Speech to text. `prompt` can carry product words to help recognition. */
+  transcribe(audio: Uint8Array, mimeType: string, prompt?: string): Promise<string>;
 }
 
 export interface CaimexOptions {
   apiKey?: string;
   baseUrl?: string;
   model?: string;
+  sttModel?: string;
   timeoutMs?: number;
   maxRetries?: number;
   fetchImpl?: typeof fetch;
@@ -55,6 +59,7 @@ export function extractJson(text: string): unknown {
 export class CaimexClient implements LlmClient {
   readonly configured: boolean;
   readonly model: string;
+  private readonly sttModel: string;
   private readonly apiKey: string;
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
@@ -67,6 +72,7 @@ export class CaimexClient implements LlmClient {
     this.configured = this.apiKey.length > 0;
     this.baseUrl = (opts.baseUrl ?? "https://api.caimex.ai/v1").replace(/\/+$/, "");
     this.model = opts.model ?? "caimex/auto";
+    this.sttModel = opts.sttModel ?? "auto-stt";
     this.timeoutMs = opts.timeoutMs ?? 15000;
     this.maxRetries = opts.maxRetries ?? 2;
     this.fetchImpl = opts.fetchImpl ?? fetch;
@@ -75,15 +81,21 @@ export class CaimexClient implements LlmClient {
 
   private async post(path: string, body: unknown): Promise<Response> {
     let lastError: unknown;
+    // One idempotency key for all retries of this logical request: CAIMEx replays the original
+    // response instead of running (and billing) the same request twice.
+    const idempotencyKey = crypto.randomUUID();
+    const isForm = body instanceof FormData;
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
       const started = Date.now();
       try {
+        const headers: Record<string, string> = { Authorization: `Bearer ${this.apiKey}`, "Idempotency-Key": idempotencyKey };
+        if (!isForm) headers["Content-Type"] = "application/json";
         const res = await this.fetchImpl(`${this.baseUrl}${path}`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.apiKey}` },
-          body: JSON.stringify(body),
+          headers,
+          body: isForm ? body : JSON.stringify(body),
           signal: controller.signal,
         });
         this.log("caimex.request", { path, status: res.status, attempt, ms: Date.now() - started });
@@ -103,14 +115,21 @@ export class CaimexClient implements LlmClient {
     throw lastError instanceof CaimexError ? lastError : new CaimexError("CAIMEx did not respond");
   }
 
-  async chatJson(system: string, user: string): Promise<unknown> {
+  async chatJson(system: string, user: string, imageUrl?: string): Promise<unknown> {
     if (!this.configured) throw new CaimexError("CAIMEx is not configured");
+    // With an image, caimex/auto routes only to vision-capable models.
+    const userContent = imageUrl
+      ? [
+          { type: "text", text: user },
+          { type: "image_url", image_url: { url: imageUrl } },
+        ]
+      : user;
     const base = {
       model: this.model,
       temperature: 0,
       messages: [
         { role: "system", content: system },
-        { role: "user", content: user },
+        { role: "user", content: userContent },
       ],
     };
     let res = await this.post("/chat/completions", { ...base, response_format: { type: "json_object" } });
@@ -123,6 +142,20 @@ export class CaimexClient implements LlmClient {
     const content = data.choices?.[0]?.message?.content;
     if (typeof content !== "string" || content.length === 0) throw new CaimexError("CAIMEx returned an empty reply");
     return extractJson(content);
+  }
+
+  async transcribe(audio: Uint8Array, mimeType: string, prompt?: string): Promise<string> {
+    if (!this.configured) throw new CaimexError("CAIMEx is not configured");
+    const ext = mimeType.includes("webm") ? "webm" : mimeType.includes("ogg") ? "ogg" : mimeType.includes("mp4") || mimeType.includes("m4a") ? "m4a" : mimeType.includes("wav") ? "wav" : "mp3";
+    const form = new FormData();
+    form.append("model", this.sttModel);
+    form.append("file", new Blob([new Uint8Array(audio)], { type: mimeType }), `voice-note.${ext}`);
+    if (prompt) form.append("prompt", prompt);
+    const res = await this.post("/audio/transcriptions", form);
+    if (!res.ok) throw new CaimexError(`CAIMEx transcription returned ${res.status}`, res.status);
+    const data = (await res.json()) as { text?: unknown };
+    if (typeof data.text !== "string") throw new CaimexError("CAIMEx returned no transcript");
+    return data.text.trim();
   }
 
   async moderate(text: string): Promise<{ available: boolean; flagged: boolean; categories: string[] }> {
@@ -149,6 +182,7 @@ export function caimexFromEnv(env: NodeJS.ProcessEnv = process.env): CaimexClien
     apiKey: env.CAIMEX_API_KEY?.trim(),
     baseUrl: env.CAIMEX_BASE_URL?.trim() || undefined,
     model: env.CAIMEX_MODEL?.trim() || undefined,
+    sttModel: env.CAIMEX_STT_MODEL?.trim() || undefined,
     timeoutMs: env.CAIMEX_TIMEOUT_MS ? Number(env.CAIMEX_TIMEOUT_MS) : undefined,
   });
 }

@@ -115,3 +115,48 @@ export function Bars({ values, labels, format }: { values: number[]; labels: str
 export function weekdayShort(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
 }
+
+const KIND_LABEL: Record<string, string> = { sale: "Sale", purchase: "Purchase", expense: "Expense", adjustment: "Stock change" };
+
+export function KindBadge({ kind }: { kind: string }) {
+  return <span className={`kind kind-${kind}`}>{KIND_LABEL[kind] ?? kind}</span>;
+}
+
+/** Horizontal meter from 0 to 100 with a colour band: green good, amber middling, red weak. */
+export function Meter({ value, label, progress = false }: { value: number; label?: string; progress?: boolean }) {
+  const v = Math.max(0, Math.min(100, Math.round(value)));
+  // A progress bar (such as "repaid so far") is always green: more is simply further along.
+  const tone = progress || v >= 75 ? "good" : v >= 50 ? "mid" : "weak";
+  return (
+    <div className="meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v} aria-label={label}>
+      <div className={`meter-fill meter-${tone}`} style={{ width: `${v}%` }} />
+    </div>
+  );
+}
+
+export function Stars({ value }: { value: number | null }) {
+  if (value === null) return <span className="muted small">No ratings yet</span>;
+  const full = Math.round(value);
+  return (
+    <span className="stars" aria-label={`${value.toFixed(1)} out of 5`}>
+      {"★".repeat(full)}
+      <span className="stars-off">{"★".repeat(5 - full)}</span> <span className="small muted">{value.toFixed(1)}</span>
+    </span>
+  );
+}
+
+export function SourceTag({ source }: { source: string }) {
+  const map: Record<string, [string, string]> = {
+    caimex: ["Read by CAIMEx", "badge-ai"],
+    receipt: ["Read from receipt by CAIMEx", "badge-ai"],
+    fallback: ["Offline reader", "badge-offline"],
+    offline: ["On-phone reader (offline)", "badge-offline"],
+    template: ["Standard wording", ""],
+    glossary: ["EcoStock glossary", ""],
+    manual: ["Typed by hand", ""],
+  };
+  const [label, cls] = map[source] ?? [source, ""];
+  return <span className={`badge ${cls}`}>{label}</span>;
+}
+
+export const pct = (n: number | null | undefined) => (n === null || n === undefined ? "n/a" : `${Math.round(n * 100)}%`);

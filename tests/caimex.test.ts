@@ -6,7 +6,8 @@ type Call = { url: string; body: Record<string, unknown>; headers: Record<string
 function fakeFetch(responses: (Response | Error | "hang")[]) {
   const calls: Call[] = [];
   const impl = (async (url: string, init: RequestInit) => {
-    calls.push({ url, body: JSON.parse(String(init.body)), headers: init.headers as Record<string, string> });
+    const body = init.body instanceof FormData ? Object.fromEntries(init.body.entries()) : JSON.parse(String(init.body));
+    calls.push({ url, body: body as Record<string, unknown>, headers: init.headers as Record<string, string> });
     const next = responses.shift();
     if (next === "hang") {
       return new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
@@ -86,5 +87,41 @@ describe("extractJson", () => {
     expect(extractJson('```json\n{"a":1}\n```')).toEqual({ a: 1 });
     expect(extractJson('Here you go: {"b":2} thanks')).toEqual({ b: 2 });
     expect(() => extractJson("no json here")).toThrow();
+  });
+
+  it("uses one Idempotency-Key for all retries of a request, and a new one per request", async () => {
+    const { impl, calls } = fakeFetch([new Response("", { status: 503 }), ok('{"a":1}'), ok('{"b":2}')]);
+    const client = make(impl);
+    await client.chatJson("s", "u");
+    await client.chatJson("s", "u");
+    expect(calls[0]!.headers["Idempotency-Key"]).toBeTruthy();
+    expect(calls[1]!.headers["Idempotency-Key"]).toBe(calls[0]!.headers["Idempotency-Key"]);
+    expect(calls[2]!.headers["Idempotency-Key"]).not.toBe(calls[0]!.headers["Idempotency-Key"]);
+  });
+
+  it("sends a receipt photo as an image_url content part", async () => {
+    const { impl, calls } = fakeFetch([ok('{"entries":[]}')]);
+    await make(impl).chatJson("sys", "read this", "data:image/png;base64,AAAA");
+    const messages = calls[0]!.body.messages as { role: string; content: unknown }[];
+    expect(messages[1]!.content).toEqual([
+      { type: "text", text: "read this" },
+      { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+    ]);
+  });
+
+  it("transcribes audio as multipart with the speech model and a prompt hint", async () => {
+    const { impl, calls } = fakeFetch([new Response(JSON.stringify({ model: "auto-stt", text: " Ndatengesa mafuta " }), { status: 200 })]);
+    const text = await make(impl).transcribe(new Uint8Array([1, 2, 3]), "audio/webm", "mafuta, chingwa");
+    expect(text).toBe("Ndatengesa mafuta");
+    expect(calls[0]!.url).toBe("https://api.caimex.ai/v1/audio/transcriptions");
+    expect(calls[0]!.body.model).toBe("auto-stt");
+    expect(calls[0]!.body.prompt).toBe("mafuta, chingwa");
+    expect(calls[0]!.body.file).toBeInstanceOf(Blob);
+    expect(calls[0]!.headers["Content-Type"]).toBeUndefined();
+  });
+
+  it("refuses to transcribe without a key", async () => {
+    const client = new CaimexClient({ apiKey: "" });
+    await expect(client.transcribe(new Uint8Array([1]), "audio/webm")).rejects.toBeInstanceOf(CaimexError);
   });
 });
