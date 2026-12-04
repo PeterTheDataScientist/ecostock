@@ -221,8 +221,16 @@ async function batchSummary(tx: Db | Tx, batchId: string) {
 export async function confirmRecords(db: Db, req: ConfirmRecordsRequest, now: Date) {
   const today = shopDate(now);
   return db.transaction(async (tx) => {
-    const existing = await tx.select().from(saleBatches).where(eq(saleBatches.id, req.batchId));
-    if (existing.length > 0) {
+    // Claim the idempotency key first. If two copies of the same batch arrive at
+    // the same moment (double tap, offline resync), the second INSERT waits on the
+    // unique key until the first commits, then inserts nothing and is answered as a
+    // duplicate. If the first fails and rolls back, the second goes ahead normally.
+    const claimed = await tx
+      .insert(saleBatches)
+      .values({ id: req.batchId, rawText: req.rawText, source: req.source, createdAt: now })
+      .onConflictDoNothing()
+      .returning({ id: saleBatches.id });
+    if (claimed.length === 0) {
       return { batchId: req.batchId, duplicate: true, ...(await batchSummary(tx, req.batchId)), stock: [] as { productId: string; name: string; stockAfter: number }[] };
     }
 
@@ -243,7 +251,6 @@ export async function confirmRecords(db: Db, req: ConfirmRecordsRequest, now: Da
     }
     if (problems.length) throw new AppError(409, [...new Set(problems)].join(" "), { problems: [...new Set(problems)] });
 
-    await tx.insert(saleBatches).values({ id: req.batchId, rawText: req.rawText, source: req.source, createdAt: now });
 
     // Running cost per product, so several purchases in one batch average correctly.
     const cost = new Map(rows.map((r) => [r.id, { stock: r.stockQty, cost: r.costCents }]));
@@ -478,7 +485,8 @@ export interface ReceiveInput {
 export async function receiveOrder(db: Db, orderId: number, input: ReceiveInput, now: Date) {
   const today = shopDate(now);
   return db.transaction(async (tx) => {
-    const [order] = await tx.select().from(orders).where(eq(orders.id, orderId));
+    // Lock the order row, so two people marking the same delivery at once cannot add the stock twice.
+    const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
     if (!order) throw new AppError(404, "Order not found");
     if (order.status === "received") return { order, alreadyReceived: true, onTime: order.receivedOn! <= order.expectedOn, fillRatePct: fillPct(order) };
 
