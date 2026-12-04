@@ -58,16 +58,16 @@ export function gatePage(next: string, error: string | null): string {
 <meta name="robots" content="noindex">
 <title>EcoStock: team access</title>
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f4f6f5; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1c2a24; }
-  main { box-sizing: border-box; width: min(360px, calc(100vw - 32px)); background: #fff; border: 1px solid #dfe6e2; border-radius: 14px; padding: 24px; box-shadow: 0 4px 18px rgba(0,0,0,0.05); }
-  .brand { display: flex; align-items: center; gap: 10px; font-size: 1.1rem; color: #0f6b4a; }
-  .logo { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: #0f6b4a; color: #f2d36b; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f4f6f9; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1e293b; }
+  main { box-sizing: border-box; width: min(360px, calc(100vw - 32px)); background: #fff; border: 1px solid #dde3ea; border-radius: 14px; padding: 24px; box-shadow: 0 4px 18px rgba(0,0,0,0.05); }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 1.1rem; color: #083a7a; }
+  .logo { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: #0b4ea2; color: #fff; }
   h1 { font-size: 1.15rem; margin: 18px 0 6px; }
-  p { margin: 0 0 14px; color: #5d6b65; font-size: 0.92rem; line-height: 1.45; }
+  p { margin: 0 0 14px; color: #556274; font-size: 0.92rem; line-height: 1.45; }
   .error { color: #a3261e; background: #fbeceb; border-radius: 8px; padding: 8px 10px; }
   label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 6px; }
-  input { box-sizing: border-box; width: 100%; padding: 10px 12px; font-size: 1rem; border: 1px solid #c9d3ce; border-radius: 9px; }
-  button { margin-top: 12px; width: 100%; padding: 11px; font-size: 1rem; font-weight: 600; color: #fff; background: #0f6b4a; border: 0; border-radius: 9px; cursor: pointer; }
+  input { box-sizing: border-box; width: 100%; padding: 10px 12px; font-size: 1rem; border: 1px solid #7a8798; border-radius: 9px; }
+  button { margin-top: 12px; width: 100%; padding: 11px; font-size: 1rem; font-weight: 600; color: #fff; background: #0b4ea2; border: 0; border-radius: 9px; cursor: pointer; }
 </style>
 </head>
 <body>

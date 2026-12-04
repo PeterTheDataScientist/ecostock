@@ -29,7 +29,7 @@ AI_WAIT_MS = 60000
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    context = browser.new_context(viewport={"width": 1280, "height": 900})
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
     errors = []
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
@@ -60,13 +60,15 @@ with sync_playwright() as p:
     # 1. Dashboard
     page.goto(f"{BASE}/#/dashboard")
     expect(page.get_by_text("Sales today")).to_be_visible()
-    expect(page.get_by_text("Estimated profit, 7 days")).to_be_visible()
+    expect(page.get_by_text("Profit this week")).to_be_visible()
+    expect(page.get_by_text("Items to order")).to_be_visible()
+    expect(page.get_by_text("Loan balance")).to_be_visible()
     expect(page.get_by_text("Order soon")).to_be_visible()
     page.screenshot(path=f"{OUT}/1-dashboard.png", full_page=True)
 
     # 2 + 3. Record the whole business in Shona and English, confirm, stock updates
     page.get_by_role("link", name="Record", exact=True).click()
-    page.get_by_label("What happened in the shop? (Shona or English)").fill(
+    page.get_by_label("What happened in the shop?").fill(
         "Ndatengesa mafuta mashanu, bread gumi neEcoCash, transport $4, chingwa zviviri zvakaora"
     )
     page.get_by_role("button", name="Read my records").click()
@@ -79,7 +81,8 @@ with sync_playwright() as p:
     expect(page.get_by_text("Recorded 2 sales, 1 expense, 1 stock change.")).to_be_visible()
     page.screenshot(path=f"{OUT}/3-recorded.png", full_page=True)
 
-    # Add a purchase by hand
+    # Add a purchase by hand (under "Other ways to record")
+    page.get_by_text("Other ways to record").click()
     page.get_by_role("tab", name="Add by hand").click()
     page.get_by_label("Type").select_option("purchase")
     page.get_by_label("Product").select_option(label="Sugar 2kg")
@@ -92,19 +95,21 @@ with sync_playwright() as p:
     page.get_by_role("link", name="Stock", exact=True).click()
     expect(page.get_by_text("Stock and predictions")).to_be_visible()
     expect(page.get_by_text("Order now").first).to_be_visible()
-    page.get_by_text("Why?").first.click()
+    page.locator("summary", has_text="Why?").first.click()
     expect(page.get_by_text("Safety buffer for busy days").first).to_be_visible()
     page.screenshot(path=f"{OUT}/4-stock-prediction.png", full_page=True)
 
     # 5. Supplier comparison, budget, order, delivery with rating
-    page.get_by_role("link", name="Restock").click()
-    expect(page.get_by_text("Compare 3 sample suppliers")).to_be_visible()
+    page.get_by_role("link", name="Suppliers").click()
+    expect(page.get_by_text("Compare suppliers")).to_be_visible()
     expect(page.get_by_text("Cheapest", exact=True)).to_be_visible()
     expect(page.get_by_text("Best value", exact=True)).to_be_visible()
     page.screenshot(path=f"{OUT}/5-supplier-comparison.png", full_page=True)
+    page.get_by_text("More details: purchasing budget and past orders").click()
     page.get_by_role("button", name="Plan my buying").click()
     expect(page.get_by_text("Buy now")).to_be_visible()
     # Buy the first item (bread) with her own money today; the rest waits for the stock loan below.
+    page.get_by_text("Change quantities").click()
     boxes = page.locator("input[aria-label^='Quantity of ']").all()
     assert len(boxes) >= 2, "the sample shop should need at least two products restocked"
     for box in boxes[1:-1]:
@@ -115,7 +120,7 @@ with sync_playwright() as p:
     expect(page.get_by_text("placed with")).to_be_visible()
     page.get_by_role("button", name="Mark received").first.click()
     page.get_by_role("button", name="Save delivery").click()
-    expect(page.get_by_text("On time").first).to_be_visible()
+    expect(page.get_by_text("received on time")).to_be_visible()
 
     # 7. Business performance
     page.get_by_role("link", name="Profit").click()
@@ -126,21 +131,26 @@ with sync_playwright() as p:
     page.screenshot(path=f"{OUT}/6-performance.png", full_page=True)
 
     # 6. Responsible financing for the rest of the restock order: "Need help paying?" fills in the order total
-    page.get_by_role("link", name="Restock").click()
-    expect(page.get_by_text("Compare 3 sample suppliers")).to_be_visible()
+    page.get_by_role("link", name="Suppliers").click()
+    expect(page.get_by_text("Compare suppliers")).to_be_visible()
     page.locator(".quote").filter(has=page.locator(".tag-value")).get_by_role("button", name="Need help paying?").click()
     expect(page.get_by_text("SIMULATION", exact=True)).to_be_visible()
-    expect(page.get_by_text("Business Health Profile").first).to_be_visible()
-    expect(page.get_by_text("Verified").first).to_be_visible()
-    expect(page.get_by_text("Self-reported").first).to_be_visible()
+    expect(page.get_by_text("1. Your Business Health Profile")).to_be_visible()
+    expect(page.get_by_text("of the score rests on verified data")).to_be_visible()
+    page.get_by_text("What the score is made of").click()
+    expect(page.get_by_text("Verified", exact=True).first).to_be_visible()
+    expect(page.get_by_text("Self-reported", exact=True).first).to_be_visible()
     page.get_by_role("button", name="Check affordability").click()
     expect(page.get_by_text("Consent needed")).to_be_visible()
     page.get_by_label("I agree to share my Business Health Profile").check()
     page.get_by_label("Shona").check()
     page.get_by_role("button", name="Check affordability").click()
     expect(page.get_by_text("Affordable: you can apply")).to_be_visible(timeout=AI_WAIT_MS)
-    expect(page.get_by_role("heading", name="Repayment dates")).to_be_visible()
+    expect(page.get_by_text("Weekly instalment", exact=True)).to_be_visible()
+    expect(page.get_by_text("True cost per month", exact=True)).to_be_visible()
     page.screenshot(path=f"{OUT}/7-financing-check.png", full_page=True)
+    page.get_by_text("Repayment dates and checks").click()
+    expect(page.get_by_role("heading", name="Repayment dates")).to_be_visible()
     page.get_by_label("I have read the total cost and the repayment dates").check()
     page.get_by_role("button", name="Send to Demo Partner Bank").click()
     expect(page.get_by_text("Approved (simulated)")).to_be_visible()
@@ -167,12 +177,12 @@ with sync_playwright() as p:
     # Partner view: what the bank receives with consent, and the value to Econet
     page.get_by_role("link", name="Partner view").click()
     expect(page.get_by_text("SIMULATION", exact=True)).to_be_visible()
-    expect(page.get_by_text("Partner view: what the bank receives")).to_be_visible()
+    expect(page.get_by_text("What the bank receives")).to_be_visible()
     expect(page.get_by_text("Value to Econet (one sample shop)")).to_be_visible()
     expect(page.get_by_text("EcoCash share of takings")).to_be_visible()
     expect(page.get_by_text("Offer accepted by the trader")).to_be_visible()
     expect(page.get_by_text("1 of 1")).to_be_visible()
-    expect(page.get_by_text("Verified").first).to_be_visible()
+    expect(page.get_by_text("of the score rests on verified data")).to_be_visible()
     expect(page.get_by_text("Paid to supplier by Demo Partner Bank (simulated).")).to_be_visible()
     page.screenshot(path=f"{OUT}/8-partner-view.png", full_page=True)
 
@@ -194,7 +204,7 @@ with sync_playwright() as p:
     page.get_by_role("link", name="Record", exact=True).click()
     expect(page.get_by_role("heading", name="Record your business")).to_be_visible()
     context.set_offline(True)
-    page.get_by_label("What happened in the shop? (Shona or English)").fill("sold 2 salt")
+    page.get_by_label("What happened in the shop?").fill("sold 2 salt")
     page.get_by_role("button", name="Read my records").click()
     expect(page.get_by_text("On-phone reader (offline)")).to_be_visible()
     page.get_by_role("button", name="Confirm and save").click()
@@ -218,7 +228,21 @@ with sync_playwright() as p:
     mobile.screenshot(path=f"{OUT}/12-mobile-dashboard.png", full_page=True)
     mobile.goto(f"{BASE}/#/record")
     expect(mobile.get_by_role("heading", name="Record your business")).to_be_visible()
-    mobile.screenshot(path=f"{OUT}/13-mobile-record.png", full_page=True)
+    mobile.screenshot(path=f"{OUT}/13-mobile-record.png")
+    # Phones: five screens in the bottom bar, the rest in the More sheet
+    for name in ["Dashboard", "Record", "Stock", "Suppliers", "Financing"]:
+        expect(mobile.get_by_role("link", name=name, exact=True)).to_be_visible()
+    expect(mobile.get_by_role("link", name="Partner view")).to_have_count(0)
+    mobile.get_by_role("button", name="More").click()
+    mobile.screenshot(path=f"{OUT}/14-mobile-more.png")
+    mobile.get_by_role("link", name="Partner view").click()
+    expect(mobile.get_by_text("What the bank receives")).to_be_visible()
+    expect(mobile.get_by_role("link", name="Partner view")).to_have_count(0)
+    # Old links still land on the right screen
+    mobile.goto(f"{BASE}/#/restock")
+    expect(mobile.get_by_role("heading", name="Suppliers")).to_be_visible()
+    mobile.goto(f"{BASE}/#/sell")
+    expect(mobile.get_by_role("heading", name="Record your business")).to_be_visible()
 
     browser.close()
     if errors:

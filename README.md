@@ -38,6 +38,7 @@ Our seven hackathon priorities, in order:
 
 Also included:
 
+- **Simple to use.** Five main screens in a blue sidebar (a bottom bar on phones), with Profit, Partner view, Learn and My data under More. Each screen shows the essentials; the rest is one tap away behind "More details" links.
 - **Works offline and on low data.** The app installs to the home screen and opens with no connection. Records are read on the phone by the same rule-based reader the server uses, saved in an outbox, and sent when the connection returns. Photos are shrunk before upload and voice notes are capped at 45 seconds.
 - **Business education.** Six short lessons (margin, turnover, reordering, separating shop money, pricing, borrowing safely), each with a Shona line, and "explain a word" answered by CAIMEx in English or Shona, with a glossary when offline.
 - **Partner view (simulated).** What the partner bank would receive, and only with consent: the Business Health Profile with its evidence labels, the application, consent history and repayment status. A "Value to Econet" panel, computed from the records of one sample shop (no other traders are invented), shows the EcoCash share of takings, EcoCash takings per week, stock financed and repayments made on time.
@@ -54,6 +55,10 @@ Also included:
 | Stock predictions | Business performance | Offline outbox |
 |---|---|---|
 | ![Stock](docs/screenshots/4-stock-prediction.png) | ![Performance](docs/screenshots/6-performance.png) | ![Offline](docs/screenshots/11-offline.png) |
+
+| On a phone: Record | On a phone: the More sheet |
+|---|---|
+| ![Record on a phone](docs/screenshots/13-mobile-record.png) | ![More sheet on a phone](docs/screenshots/14-mobile-more.png) |
 
 ## How CAIMEx is used
 
@@ -116,9 +121,9 @@ Typical times: 2 to 4 seconds to read a message (up to 7.6 for the long whole-da
  Browser (React + Vite, installable PWA)        Express API (Node, TypeScript)
  ┌────────────────────────────┐   /api/*   ┌──────────────────────────────────────────┐
  │ Dashboard  Record  Stock   │ ─────────▶ │ app.ts     validate (zod), route, limit   │
- │ Restock  Profit  Financing │            │ ai.ts      CAIMEx features + fallbacks    │──▶ CAIMEx: chat, vision,
- │ Learn  My data             │ ◀───────── │ repo.ts    transactions, idempotency      │    speech to text, moderation
- │ offline.ts: outbox + reader│    JSON    │ shared/    pure business rules            │
+ │ Suppliers  Financing       │            │ ai.ts      CAIMEx features + fallbacks    │──▶ CAIMEx: chat, vision,
+ │ More: Profit, Partner view,│ ◀───────── │ repo.ts    transactions, idempotency      │    speech to text, moderation
+ │ Learn, My data; offline.ts │    JSON    │ shared/    pure business rules            │
  └────────────────────────────┘            └────────────────────┬─────────────────────┘
           shared/ rules run in both                              │ Drizzle ORM
                                               Postgres (Neon, DATABASE_URL) or embedded PGlite
@@ -202,16 +207,16 @@ The API tests use an in-memory database and a fake CAIMEx, and cover: CAIMEx out
 
 (For the team: the expo script with answers to the hardest judge questions is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md), and a plain-words tour for Phillimon and Vimbai is in [docs/TEAM_GUIDE.md](docs/TEAM_GUIDE.md).)
 
-Open https://ecostock-9hbu.onrender.com (if it asks for a team access code, use the link we sent you, which ends in `?code=`). The whole story, from a sale to a bank-paid stock order, takes about three minutes:
+Open https://ecostock-9hbu.onrender.com (if it asks for a team access code, use the link we sent you, which ends in `?code=`). Use the blue sidebar (on a phone, the bottom bar; Profit, Partner view, Learn and My data are under **More**). Extra detail sits behind blue links such as **More details** and **Why?**. The whole story, from a sale to a bank-paid stock order, takes about three minutes:
 
-1. **Record**: tap the example "Ndatengesa mafuta mashanu, bread gumi neEcoCash", check the lines (note "Safety check: EcoStock"), **Confirm and save**. Try "Ndatenga shuga 20 pa $2.25 each kubva kuMutapa, transport $4" too, or **Scan a receipt**. (Voice notes need a CAIMEx tier with speech to text; see How CAIMEx is used.)
+1. **Record**: tap the example "Ndatengesa mafuta mashanu, bread gumi neEcoCash", check the lines (note "Safety check: EcoStock"), **Confirm and save**. Try "Ndatenga shuga 20 pa $2.25 each kubva kuMutapa, transport $4" too, or **Scan a receipt** under **Other ways to record**. (Voice notes need a CAIMEx tier with speech to text; see How CAIMEx is used.)
 2. **Dashboard**: today's sales and profit move, and the payment split shows EcoCash.
 3. **Stock**: open **Why?** on cooking oil to see every number behind the advice.
-4. **Restock**: compare the suppliers (cheapest is not always best value) and try a $100 **purchasing budget**. Then press **Need help paying?** on the **Best value** card: Financing opens with that order total and a third of it as your own money.
-5. **Financing**: see which profile parts are **Verified** and which **Self-reported**, tick consent, choose Shona, **Check affordability**. Standard wording appears at once and the CAIMEx Shona wording replaces it when ready. Confirm you have read the true cost and dates, send, and accept the simulated offer.
+4. **Suppliers**: compare the three cards (cheapest is not always best value; open **Details** on a card), and under **More details** try a $100 **purchasing budget**. Then press **Need help paying?** on the **Best value** card: Financing opens with that order total and a third of it as your own money.
+5. **Financing**, in three steps: (1) the profile score and its verified share (open **What the score is made of** to see each part marked **Verified** or **Self-reported**); (2) tick consent, choose Shona, **Check affordability**; (3) the advice, weekly instalment, total to repay and true cost per month, with **Repayment dates and checks** one click away. Standard wording appears at once and the CAIMEx Shona wording replaces it when ready. Confirm you have read the costs, send, and accept the simulated offer.
 6. **Stock loans, not cash loans**: press **Send my order to the supplier, paid by the bank**, then **Order with my stock loan** on the same Best value card. The order shows "Paid to supplier by Demo Partner Bank (simulated)" with the bank's share and yours. **Mark received** when it arrives, and record a repayment on the tracker.
 7. **Partner view**: what the bank receives with consent (profile, application, consent history, repayment status) and the value to Econet for this one sample shop. Withdraw consent on **My data** and the Partner view empties.
-8. **Profit**: switch to the last 4 weeks to see margins, costs and a savings suggestion. On Financing, try "other debts" of $80 a week to see EcoStock advise a smaller loan.
+8. **Profit** (under More): switch to the last 4 weeks to see margins, costs and a savings suggestion. On Financing, try "other debts" of $80 a week to see EcoStock advise a smaller loan.
 
 ## API
 

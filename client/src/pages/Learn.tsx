@@ -29,7 +29,7 @@ export function LearnPage() {
   return (
     <div className="stack">
       <Card title="Explain a business word">
-        <p className="muted small">Ask about any money or business word, in English or Shona. CAIMEx answers in plain language; the EcoStock glossary answers when offline.</p>
+        <p className="muted small">Any money word, in English or Shona.</p>
         <div className="form-grid">
           <div style={{ gridColumn: "span 2" }}>
             <label className="label" htmlFor="term">Word or phrase</label>

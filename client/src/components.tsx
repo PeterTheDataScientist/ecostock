@@ -149,7 +149,7 @@ export function Stars({ value }: { value: number | null }) {
   return (
     <span className="stars" aria-label={`${value.toFixed(1)} out of 5`}>
       {"★".repeat(full)}
-      <span className="stars-off">{"★".repeat(5 - full)}</span> <span className="small muted">{value.toFixed(1)}</span>
+      <span className="stars-off">{"☆".repeat(5 - full)}</span> <span className="small muted">{value.toFixed(1)}</span>
     </span>
   );
 }

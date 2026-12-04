@@ -31,11 +31,11 @@ Open https://ecostock-9hbu.onrender.com (or run `npm install && npm run build &&
 1. Record: tap the example "Ndatengesa mafuta mashanu, bread gumi neEcoCash", check the lines, press Confirm and save. Try a receipt photo too.
 2. Dashboard: today's sales and profit move, and the cash and EcoCash split updates.
 3. Stock: open "Why?" on cooking oil to see the numbers behind the advice.
-4. Restock: compare suppliers (cheapest and best value can differ) and try a $100 purchasing budget. Then press "Need help paying?" on the Best value card.
+4. Suppliers: compare the three supplier cards (cheapest and best value can differ). Then press "Need help paying?" on the Best value card.
 5. Financing: the order total and a third of it as own money are filled in. See which parts of the Business Health Profile are verified and which self-reported, tick consent, choose Shona and press Check affordability. Read the true cost, the dated repayments and the advice, confirm you have read the terms, send, and accept.
 6. Stock loans, not cash loans: on the loan tracker press "Send my order to the supplier, paid by the bank", then "Order with my stock loan" on the same Best value card. The order says "Paid to supplier by Demo Partner Bank (simulated)". Mark it received, and record a repayment on the tracker.
 7. Partner view: what the bank receives with the trader's consent, and the value to Econet for this one sample shop. Withdraw consent on My data and it empties.
-8. Profit: switch to the last 4 weeks for margins, costs and a savings suggestion.
+8. Profit (under More): switch to the last 4 weeks for sales, profit, costs and a savings tip.
 
 ## Safety and responsible behaviour (for the description)
 

@@ -27,16 +27,16 @@ export function MyDataPage({ onReset }: { onReset: () => void }) {
   return (
     <div className="stack">
       <Card title="Your consent">
-        <p className="muted small">You decide what is shared. Changes apply straight away and every change is kept in the history below.</p>
+        <p className="muted small">You decide what is shared. Every change is kept.</p>
         {consents.loading && !consents.data ? <Loading /> : consents.error || !consents.data ? <ErrorBox message={consents.error ?? "Unavailable"} onRetry={consents.reload} /> : (
           <>
             <label className="toggle">
               <input type="checkbox" checked={consents.data.share_profile_with_lender} onChange={(e) => void toggle("share_profile_with_lender", e.target.checked)} />
-              <span><strong>Share my Business Health Profile with the partner bank</strong><br /><span className="small muted">Only a summary (sales, costs, profit, record keeping) goes to the bank, and only when you send an application.</span></span>
+              <span><strong>Share my Business Health Profile with the partner bank</strong><br /><span className="small muted">Only a summary goes to the bank, and only when you apply.</span></span>
             </label>
             <label className="toggle">
               <input type="checkbox" checked={consents.data.ecocash_history} onChange={(e) => void toggle("ecocash_history", e.target.checked)} />
-              <span><strong>Use my EcoCash payment history</strong><br /><span className="small muted">Optional supporting evidence. EcoStock works fully without it, including for cash-only shops.</span></span>
+              <span><strong>Use my EcoCash payment history</strong><br /><span className="small muted">Optional. EcoStock works without it.</span></span>
             </label>
             {consents.data.history.length > 0 && (
               <details className="why">
@@ -54,7 +54,7 @@ export function MyDataPage({ onReset }: { onReset: () => void }) {
       </Card>
 
       <Card title="Download your records">
-        <p className="muted small">Everything EcoStock holds about your shop belongs to you. Download it any time, for your own files, an accountant or a bank.</p>
+        <p className="muted small">Your records belong to you.</p>
         <div className="row">
           <a className="btn btn-primary" href="/api/export?format=csv" download>Day book (CSV, opens in Excel)</a>
           <a className="btn" href="/api/export" download>Everything (JSON)</a>
@@ -63,7 +63,7 @@ export function MyDataPage({ onReset }: { onReset: () => void }) {
 
       <Card title="Records saved on this phone">
         {outbox.length === 0 && rejected.length === 0 ? (
-          <p className="muted">Nothing waiting. Records you confirm while offline are kept here and sent automatically when the connection returns.</p>
+          <p className="muted">Nothing waiting. Offline records wait here and send themselves.</p>
         ) : (
           <>
             {outbox.length > 0 && (
@@ -75,7 +75,7 @@ export function MyDataPage({ onReset }: { onReset: () => void }) {
             )}
             {rejected.length > 0 && (
               <>
-                <p style={{ color: "var(--red)" }}>{rejected.length} could not be saved and need checking:</p>
+                <p className="error-text">{rejected.length} could not be saved and need checking:</p>
                 <ul className="small">{rejected.map((b) => <li key={b.batchId}>{b.rawText || `${b.entries.length} line(s)`}: {b.error}</li>)}</ul>
                 <button className="btn btn-small" onClick={() => { clearFailed(); setRejected([]); }}>Clear this list</button>
               </>
@@ -92,7 +92,7 @@ export function MyDataPage({ onReset }: { onReset: () => void }) {
           <li>Text and voice notes are read by CAIMEx to understand them. EcoStock does not keep voice recordings.</li>
           <li>No passwords or EcoCash PINs are ever asked for or stored.</li>
         </ul>
-        <p className="small muted">This is a demo with sample data. Resetting deletes every record and restores the sample shop.</p>
+        <p className="small muted">Demo with sample data. Reset restores the sample shop.</p>
         <button className="btn btn-small" onClick={onReset}>Reset demo data</button>
       </Card>
     </div>

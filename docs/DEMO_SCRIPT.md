@@ -23,18 +23,18 @@ Dollar amounts change a little from day to day, because the sample shop is rebui
 
 ### 0:20 to 0:50 She records her day in Shona (Record)
 
-- **Click:** the **Record** tab, then the example chip **"Ndatengesa mafuta mashanu, bread gumi neEcoCash"**. It reads straight away.
+- **Click:** **Record** in the blue sidebar (on a phone, the bottom bar), then the example chip **"Ndatengesa mafuta mashanu, bread gumi neEcoCash"**. It reads straight away.
 - **Point at:** the lines it drafted (5 cooking oil sold for cash, 10 bread sold by EcoCash, with stock before and after), the badge **Read by CAIMEx**, and the line **Safety check: EcoStock**.
 - **Click:** **Confirm and save**.
 - **Say:** "She types or speaks the way she talks, Shona and English mixed. CAIMEx turns it into sales, with the payment method, and nothing is saved until she checks every line. We tested this on 15 real messages against the live CAIMEx: all 15 were read correctly in every one of four runs, and an injection attempt added nothing."
 - **If CAIMEx is slow (more than about 5 seconds):** "If the network or CAIMEx is slow, the offline reader takes over, here it is." Point at the **Offline reader** badge and the same lines. The reader is the one the phone uses offline, so she is never stuck.
 - **Proves:** Use of CAIMEx, Working product.
 
-### 0:50 to 1:15 What to order and from whom (Stock, Restock)
+### 0:50 to 1:15 What to order and from whom (Stock, Suppliers)
 
-- **Click:** the **Stock** tab. On **Cooking oil 2L**, open **Why?**
+- **Click:** **Stock**. On **Cooking oil 2L**, open **Why?**
 - **Say:** "Cooking oil runs out within a couple of days, and EcoStock shows why: normal sales, the weekend rush, delivery time and a safety buffer."
-- **Click:** the **Restock** tab. Point at the three supplier cards.
+- **Click:** **Suppliers**. Point at the three supplier cards: total, delivery days, stars and the badges.
 - **Say:** "Three wholesalers priced for her order, delivery included. Cheapest is not best value: Hunyani was late and short before, Mutapa is always on time and delivers next day, and Zambezi is not verified."
 - Read the names off the **Cheapest** and **Best value** tags; they come from the day's prices.
 - **Proves:** Working product, Problem understanding.
@@ -42,26 +42,26 @@ Dollar amounts change a little from day to day, because the sample shop is rebui
 ### 1:15 to 2:05 A stock loan she can afford (Financing)
 
 - **Click:** **Need help paying?** on the **Best value** card. Financing opens with that order total, and a third of it as her own money.
-- **Point at:** the Business Health Profile. Each part is labelled **Verified** or **Self-reported**, and the line says how much of the score rests on verified data.
+- **Point at:** step 1, the Business Health Profile score and the line saying how much of it rests on verified data. Open **What the score is made of** to show each part labelled **Verified** or **Self-reported**.
 - **Say:** "Her records become a Business Health Profile. It is honest about its evidence: typed records are self-reported, EcoCash receipts and supplier-confirmed deliveries are verified, and it tells the bank to weigh verified data more."
-- **Click:** tick **I agree to share my Business Health Profile...**, choose **Shona**, press **Check affordability**.
-- **Point at:** **Affordable: you can apply**, the fee, the **true cost per month** (about 7%), the weekly instalment as a share of her spare cash (safe limit 35%), and the dated repayments. The Shona explanation from CAIMEx replaces the standard wording a few seconds later; keep talking, there is no need to wait.
+- **Click:** in step 2, tick **I agree to share my Business Health Profile...**, choose **Shona**, press **Check affordability**.
+- **Point at:** step 3: **Affordable: you can apply**, then the four numbers (borrowing, weekly instalment, total to repay, **true cost per month**, about 7%). Open **Repayment dates and checks** to show every dated repayment and that the instalment stays under 35% of her spare cash. The Shona explanation from CAIMEx replaces the standard wording a few seconds later; keep talking, there is no need to wait.
 - **Say:** "Before anything is sent she sees the true cost, not just '5%', every repayment date, and whether it fits her week. If it does not, EcoStock says borrow less, save first, or do not borrow."
 - **Click:** tick **I have read the total cost and the repayment dates...**, press **Send to Demo Partner Bank (fictional, simulated)**, then **Accept this offer**.
 - **Say:** "EcoStock never lends. The bank decides; here it is simulated, as the SIMULATION banner says. Under the Reserve Bank's 2026 Monetary Policy Statement, paragraph 255(iii), a registered bank must underwrite these loans."
 - **Proves:** Responsible design.
 
-### 2:05 to 2:30 Stock loans, not cash loans (Financing, Restock)
+### 2:05 to 2:30 Stock loans, not cash loans (Financing, Suppliers)
 
-- **Click:** **Send my order to the supplier, paid by the bank**. Restock opens with the loan ready. Press **Order with my stock loan** on the same **Best value** card.
+- **Click:** **Send my order to the supplier, paid by the bank**. Suppliers opens with the loan ready. Press **Order with my stock loan** on the same **Best value** card.
 - **Point at:** the green note: **Paid to supplier by Demo Partner Bank (simulated)**, with the bank's share and hers.
 - **Say:** "This is the heart of Vimbai's idea. The loan never becomes cash in her hand. The bank pays the supplier directly for this one order, capped at the approved amount plus her own money. The stock arrives, she sells it, and repays weekly through EcoCash. No automatic deductions."
 - **Proves:** Econet ecosystem fit, Responsible design.
 
 ### 2:30 to 2:50 What the bank and Econet see (Partner view)
 
-- **Click:** the **Partner view** tab.
-- **Point at:** the SIMULATION banner, the profile with its evidence labels, the application, the consent history, then the **Value to Econet (one sample shop)** panel.
+- **Click:** **Partner view** (in the sidebar under More; on a phone, **More** then **Partner view**).
+- **Point at:** the SIMULATION banner, the profile and its verified share, the application, the consent history, then the **Value to Econet (one sample shop)** panel.
 - **Say:** "This is what the bank receives, only because she agreed; withdraw consent on My data and it empties. For Econet: about 60% of her takings already arrive by EcoCash, and every supplier payment and repayment is another EcoCash transaction. One sample shop; we invent no others."
 - **Proves:** Econet ecosystem fit, Business model.
 

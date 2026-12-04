@@ -13,7 +13,7 @@ const EXAMPLES = [
 ];
 
 const REASON_LABEL: Record<AdjustmentReason, string> = { damaged: "Damaged", expired: "Expired", returned: "Customer return", count: "Stock count" };
-type Mode = "speak" | "scan" | "hand";
+type OtherWay = "scan" | "hand";
 
 /** Shrink a photo in the browser before upload: faster on slow networks and cheaper on data. */
 async function shrinkImage(file: File, maxSide = 1600): Promise<string> {
@@ -47,7 +47,7 @@ function blobToBase64(blob: Blob): Promise<string> {
 
 export function RecordPage() {
   const [products, setProducts] = useState<Product[]>([]);
-  const [mode, setMode] = useState<Mode>("speak");
+  const [otherWay, setOtherWay] = useState<OtherWay>("scan");
   const [text, setText] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [entries, setEntries] = useState<RecordEntry[]>([]);
@@ -60,6 +60,7 @@ export function RecordPage() {
   const chunks = useRef<Blob[]>([]);
   const stopTimer = useRef<number | null>(null);
   const activity = useLoad(() => api.records(30));
+  const [showAll, setShowAll] = useState(false);
   const [voiceReady, setVoiceReady] = useState(false);
   const canRecord = voiceReady && typeof window !== "undefined" && "MediaRecorder" in window && !!navigator.mediaDevices?.getUserMedia;
 
@@ -192,57 +193,53 @@ export function RecordPage() {
   return (
     <div className="stack">
       <Card title="Record your business">
-        <div className="segmented" role="tablist" aria-label="How to record">
-          {(["speak", "scan", "hand"] as Mode[]).map((m) => (
-            <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>
-              {m === "speak" ? "Type or speak" : m === "scan" ? "Scan a receipt" : "Add by hand"}
+        <label className="label" htmlFor="record-text" style={{ marginTop: 0 }}>
+          What happened in the shop?
+        </label>
+        <textarea
+          id="record-text"
+          rows={3}
+          maxLength={500}
+          value={text}
+          placeholder="Shona or English, e.g. Ndatengesa mafuta mashanu, bread gumi neEcoCash"
+          onChange={(e) => setText(e.target.value)}
+        />
+        <div className="chips" aria-label="Examples">
+          {EXAMPLES.map((ex) => (
+            <button key={ex} className="chip" onClick={() => { setText(ex); void read(ex); }}>
+              {ex}
             </button>
           ))}
         </div>
+        <div className="row">
+          <button className="btn btn-primary" disabled={!!busy || recording} onClick={() => void read()}>
+            Read my records
+          </button>
+          {canRecord && (
+            <button className={`btn mic ${recording ? "recording" : ""}`} disabled={!!busy && !recording} onClick={() => (recording ? stopVoice() : void startVoice())} aria-pressed={recording}>
+              {recording ? "■ Stop and read" : "● Speak a voice note"}
+            </button>
+          )}
+        </div>
+        {transcript && <p className="transcript">Heard: "{transcript}"</p>}
 
-        {mode === "speak" && (
-          <>
-            <label className="label" htmlFor="record-text">
-              What happened in the shop? (Shona or English)
-            </label>
-            <textarea
-              id="record-text"
-              rows={3}
-              maxLength={500}
-              value={text}
-              placeholder="e.g. Ndatengesa mafuta mashanu, bread gumi neEcoCash. Ndatenga shuga 20 pa $2.25. Transport $4."
-              onChange={(e) => setText(e.target.value)}
-            />
-            <div className="chips" aria-label="Examples">
-              {EXAMPLES.map((ex) => (
-                <button key={ex} className="chip" onClick={() => { setText(ex); void read(ex); }}>
-                  {ex}
-                </button>
-              ))}
-            </div>
-            <div className="row">
-              <button className="btn btn-primary" disabled={!!busy || recording} onClick={() => void read()}>
-                Read my records
+        <details className="more">
+          <summary>Other ways to record</summary>
+          <div className="segmented" role="tablist" aria-label="Other ways to record">
+            {(["scan", "hand"] as OtherWay[]).map((m) => (
+              <button key={m} role="tab" aria-selected={otherWay === m} className={otherWay === m ? "on" : ""} onClick={() => setOtherWay(m)}>
+                {m === "scan" ? "Scan a receipt" : "Add by hand"}
               </button>
-              {canRecord && (
-                <button className={`btn mic ${recording ? "recording" : ""}`} disabled={!!busy && !recording} onClick={() => (recording ? stopVoice() : void startVoice())} aria-pressed={recording}>
-                  {recording ? "■ Stop and read" : "● Speak a voice note"}
-                </button>
-              )}
-            </div>
-            {transcript && <p className="transcript">Heard: "{transcript}"</p>}
-          </>
-        )}
-
-        {mode === "scan" && (
-          <>
-            <p className="muted">Take a clear photo of a supplier's receipt or invoice. CAIMEx lists the stock you bought, and you check every line before it is saved.</p>
-            <label className="label" htmlFor="receipt">Receipt photo</label>
-            <input id="receipt" type="file" accept="image/*" capture="environment" disabled={!!busy} onChange={(e) => void scan(e.target.files?.[0])} />
-          </>
-        )}
-
-        {mode === "hand" && <ManualEntry products={products} onAdd={(e) => { setEntries((l) => [...l, e]); setDraft((d) => d ?? { text: "", source: "manual", lines: [], totals: { salesCents: 0, purchasesCents: 0, expensesCents: 0 }, unmatched: [], warnings: [], moderation: "manual" }); setDone(null); }} />}
+            ))}
+          </div>
+          {otherWay === "scan" && (
+            <>
+              <label className="label" htmlFor="receipt">Photo of a supplier receipt</label>
+              <input id="receipt" type="file" accept="image/*" capture="environment" disabled={!!busy} onChange={(e) => void scan(e.target.files?.[0])} />
+            </>
+          )}
+          {otherWay === "hand" && <ManualEntry products={products} onAdd={(e) => { setEntries((l) => [...l, e]); setDraft((d) => d ?? { text: "", source: "manual", lines: [], totals: { salesCents: 0, purchasesCents: 0, expensesCents: 0 }, unmatched: [], warnings: [], moderation: "manual" }); setDone(null); }} />}
+        </details>
 
         {busy && <Loading label={busy} />}
         {error && <div style={{ marginTop: 10 }}><ErrorBox message={error} /></div>}
@@ -260,7 +257,7 @@ export function RecordPage() {
             <div key={w} className="alert alert-warn" style={{ marginBottom: 8 }}>{w}</div>
           ))}
           {entries.length === 0 ? (
-            <p className="muted">Nothing recognised yet. Try naming the product and the number, or add a line by hand.</p>
+            <p className="muted">Nothing recognised. Name the product and the number, or add a line by hand.</p>
           ) : (
             <div className="table-wrap">
               <table className="table compact">
@@ -327,7 +324,7 @@ export function RecordPage() {
               </table>
             </div>
           )}
-          {draft.unmatched.length > 0 && <p className="small muted">Not recognised: {draft.unmatched.join(", ")}. Add it by hand if it matters.</p>}
+          {draft.unmatched.length > 0 && <p className="small muted">Not recognised: {draft.unmatched.join(", ")}.</p>}
           <div className="row">
             <span className="small">
               Sales <strong>{usd(totals.sales)}</strong> · Bought <strong>{usd(totals.purchases)}</strong> · Costs <strong>{usd(totals.expenses)}</strong>
@@ -340,13 +337,13 @@ export function RecordPage() {
             <button className="btn" onClick={() => { setDraft(null); setEntries([]); }}>
               Cancel
             </button>
-            {shortStock && <span className="small" style={{ color: "var(--red)" }}>A line would take stock below zero. Fix the number, or record the purchase first.</span>}
+            {shortStock && <span className="small error-text">Not enough stock for a line. Fix the number or record the purchase first.</span>}
           </div>
         </Card>
       )}
 
-      <Card title="Day book" action={<button className="btn btn-small" onClick={() => void activity.reload()}>Refresh</button>}>
-        {activity.loading && !activity.data ? <Loading /> : activity.error ? <ErrorBox message={activity.error} onRetry={activity.reload} /> : <ActivityTable rows={activity.data ?? []} />}
+      <Card title="Day book" action={<button className="btn btn-small" onClick={() => setShowAll((v) => !v)}>{showAll ? "Show last 5" : "Show all"}</button>}>
+        {activity.loading && !activity.data ? <Loading /> : activity.error ? <ErrorBox message={activity.error} onRetry={activity.reload} /> : <ActivityTable rows={(activity.data ?? []).slice(0, showAll ? undefined : 5)} />}
       </Card>
     </div>
   );

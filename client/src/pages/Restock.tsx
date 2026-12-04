@@ -50,7 +50,7 @@ export function RestockPage({ onFinance }: { onFinance: (totalCents: number) => 
   async function order(supplierId: string) {
     try {
       const o = await api.placeOrder(supplierId, basket.filter((b) => b.quantity > 0));
-      setNote(`Order #${o.id} placed with ${o.supplierName ?? supplierId} for ${usd(o.totalCents)}. Expected on ${o.expectedOn}. Mark it received below when it arrives.`);
+      setNote(`Order #${o.id} placed with ${o.supplierName ?? supplierId} for ${usd(o.totalCents)}, due ${o.expectedOn}. Mark it received below when it arrives.`);
       void orders.reload();
     } catch (e) {
       setError((e as Error).message);
@@ -62,7 +62,7 @@ export function RestockPage({ onFinance }: { onFinance: (totalCents: number) => 
     try {
       const o = await api.placeOrder(supplierId, basket.filter((b) => b.quantity > 0), usable.id);
       const split = `the bank pays ${usd(o.payment.bankPaysCents)}${o.payment.traderPaysCents > 0 ? ` and you add ${usd(o.payment.traderPaysCents)}` : ""}`;
-      setNote(`Order #${o.id} placed with ${o.supplierName} for ${usd(o.totalCents)}. ${o.payment.note}: ${split}. Expected on ${o.expectedOn}. Mark it received below when it arrives.`);
+      setNote(`Order #${o.id} placed with ${o.supplierName} for ${usd(o.totalCents)}. ${o.payment.note}: ${split}. Due ${o.expectedOn}.`);
       void orders.reload();
       void loan.reload();
     } catch (e) {
@@ -70,7 +70,16 @@ export function RestockPage({ onFinance }: { onFinance: (totalCents: number) => 
     }
   }
 
-  if (loading) return <Loading label="Working out what to reorder" />;
+  const afterDelivery = (message: string) => {
+    setNote(message);
+    void orders.reload();
+    void loan.reload();
+    void loadRecommended();
+  };
+
+  if (loading) return <Loading label="Working out what to order" />;
+  const onTheWay = (orders.data ?? []).filter((o) => o.status !== "received");
+  const items = basket.filter((b) => b.quantity > 0);
 
   return (
     <div className="stack">
@@ -78,89 +87,87 @@ export function RestockPage({ onFinance }: { onFinance: (totalCents: number) => 
       {note && <div className="alert alert-success" role="status">{note}</div>}
       {usable && (
         <div className="alert alert-info" role="note">
-          <strong>Paying with your stock loan (simulated).</strong> One order of up to {usd(usable.maxOrderCents)}: {usd(usable.approvedCents)} from Demo Partner Bank plus your own{" "}
-          {usd(usable.ownContributionCents)}. Pick a supplier below and press "Order with my stock loan". The bank pays the supplier directly, so the loan is stock, never cash.
+          <strong>Paying with your stock loan (simulated).</strong> One order up to {usd(usable.maxOrderCents)}: {usd(usable.approvedCents)} from the bank plus your{" "}
+          {usd(usable.ownContributionCents)}. The bank pays the supplier directly.
         </div>
       )}
 
-      <Card title="What to reorder">
+      <Card title="Your order">
         {basket.length === 0 ? (
           <p className="muted">Nothing needs ordering right now.</p>
         ) : (
           <>
-            <p className="muted small">From the stock predictions. Change any number and the supplier prices update.</p>
-            <div className="table-wrap">
-              <table className="table compact">
-                <thead>
-                  <tr><th>Product</th><th className="num">Quantity</th></tr>
-                </thead>
-                <tbody>
-                  {basket.map((b, i) => (
-                    <tr key={b.productId}>
-                      <td>{name(b.productId)}</td>
-                      <td className="num">
-                        <input className="qty" type="number" min={0} max={1000} value={b.quantity} aria-label={`Quantity of ${name(b.productId)}`}
-                          onChange={(e) => void recompare(basket.map((x, j) => (j === i ? { ...x, quantity: Math.max(0, Math.min(1000, Number(e.target.value) || 0)) } : x)))} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <p style={{ margin: 0 }}>{items.length ? items.map((b) => `${b.quantity} ${name(b.productId)}`).join(", ") : "No items chosen."}</p>
+            <details className="more">
+              <summary>Change quantities</summary>
+              <div className="table-wrap">
+                <table className="table compact">
+                  <tbody>
+                    {basket.map((b, i) => (
+                      <tr key={b.productId}>
+                        <td>{name(b.productId)}</td>
+                        <td className="num">
+                          <input className="qty" type="number" min={0} max={1000} value={b.quantity} aria-label={`Quantity of ${name(b.productId)}`}
+                            onChange={(e) => void recompare(basket.map((x, j) => (j === i ? { ...x, quantity: Math.max(0, Math.min(1000, Number(e.target.value) || 0)) } : x)))} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
           </>
         )}
       </Card>
 
       {comparison && (
-        <Card title="Compare 3 sample suppliers">
-          <p className="muted small">
-            Total cost includes delivery. "Best value" also weighs reliability from your past deliveries (on time, complete, your rating) and delivery speed.
-            {comparison.savingCents > 0 && <> Choosing the cheapest saves <strong>{usd(comparison.savingCents)}</strong> on this order.</>}
-          </p>
+        <Card title="Compare suppliers">
           <div className="quotes">
             {comparison.quotes.map((q) => {
               const isBest = q.supplierId === comparison.bestSupplierId;
               const isValue = q.supplierId === comparison.bestValueSupplierId;
               const p = q.performance;
+              const overLimit = usable && q.complete && q.totalCents > usable.maxOrderCents;
               return (
                 <div key={q.supplierId} className={`quote ${isBest || isValue ? "quote-best" : ""} ${q.complete ? "" : "quote-incomplete"}`}>
                   <h3>{q.supplierName}</h3>
                   <div className="tag-row">
                     {isBest && <span className="badge tag-best">Cheapest</span>}
                     {isValue && <span className="badge tag-value">Best value</span>}
-                    <span className={`badge ${q.verified ? "tag-verified" : "tag-unverified"}`}>{q.verified ? "Verified business" : "Not verified"}</span>
+                    <span className={`badge ${q.verified ? "tag-verified" : "tag-unverified"}`}>{q.verified ? "Verified" : "Not verified"}</span>
                   </div>
-                  <p className="small muted">{q.profile}</p>
-                  <dl className="kv">
-                    <dt>Goods</dt><dd>{usd(q.subtotalCents)}</dd>
-                    <dt>Delivery</dt><dd>{q.deliveryCents === 0 ? "Free" : usd(q.deliveryCents)}</dd>
-                    <dt><strong>Total</strong></dt><dd><strong>{usd(q.totalCents)}</strong></dd>
-                    <dt>Arrives in</dt><dd>{q.leadTimeDays} day{q.leadTimeDays === 1 ? "" : "s"}</dd>
-                    <dt>On time</dt><dd>{p && p.deliveries ? `${pct(p.onTimeRate)} of ${p.deliveries}` : "No history"}</dd>
-                    <dt>Order complete</dt><dd>{p && p.deliveries ? pct(p.fillRate) : "No history"}</dd>
-                    <dt>Your rating</dt><dd><Stars value={p?.averageRating ?? null} /></dd>
-                    {q.valueScore !== null && (<><dt>Value score</dt><dd>{q.valueScore}/100</dd></>)}
-                  </dl>
-                  {!q.complete && <p className="small" style={{ color: "var(--red)" }}>Does not stock: {q.missing.map(name).join(", ")}</p>}
-                  <ul className="notes">{q.notes.map((n) => <li key={n}>{n}</li>)}</ul>
-                  {usable ? (
-                    <>
-                      <div className="row">
-                        <button className="btn btn-primary btn-small" disabled={!q.complete || q.totalCents > usable.maxOrderCents} onClick={() => void orderWithLoan(q.supplierId)}>
+                  <p className="total">{usd(q.totalCents)}</p>
+                  <p className="small muted" style={{ margin: 0 }}>Delivered in {q.leadTimeDays} day{q.leadTimeDays === 1 ? "" : "s"}</p>
+                  <div className="small" style={{ marginTop: 4 }}><Stars value={p?.averageRating ?? null} /></div>
+                  {!q.complete && <p className="small error-text">Does not stock: {q.missing.map(name).join(", ")}</p>}
+                  <details className="why" style={{ marginTop: 6 }}>
+                    <summary>Details</summary>
+                    <dl className="kv small">
+                      <dt>Goods</dt><dd>{usd(q.subtotalCents)}</dd>
+                      <dt>Delivery</dt><dd>{q.deliveryCents === 0 ? "Free" : usd(q.deliveryCents)}</dd>
+                      <dt>On time</dt><dd>{p && p.deliveries ? `${pct(p.onTimeRate)} of ${p.deliveries}` : "No history"}</dd>
+                      <dt>Order complete</dt><dd>{p && p.deliveries ? pct(p.fillRate) : "No history"}</dd>
+                      {q.valueScore !== null && (<><dt>Value score</dt><dd>{q.valueScore}/100</dd></>)}
+                    </dl>
+                    <p className="small muted" style={{ margin: 0 }}>{q.profile}</p>
+                    <ul className="notes">{q.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+                  </details>
+                  <div className="actions">
+                    {usable ? (
+                      <>
+                        <button className="btn btn-primary btn-small" disabled={!q.complete || !!overLimit} onClick={() => void orderWithLoan(q.supplierId)}>
                           Order with my stock loan
                         </button>
+                        {overLimit && <p className="small error-text" style={{ margin: 0 }}>{usd(q.totalCents - usable.maxOrderCents)} over the loan limit. Change quantities above.</p>}
                         <button className="btn btn-small" disabled={!q.complete} onClick={() => void order(q.supplierId)}>Order with my money</button>
-                      </div>
-                      {q.complete && q.totalCents > usable.maxOrderCents && (
-                        <p className="small" style={{ color: "var(--red)" }}>{usd(q.totalCents - usable.maxOrderCents)} over the loan limit. Lower a quantity above.</p>
-                      )}
-                    </>
-                  ) : (
-                    <div className="row">
-                      <button className="btn btn-primary btn-small" disabled={!q.complete} onClick={() => void order(q.supplierId)}>Order with my money</button>
-                      <button className="btn btn-small" disabled={!q.complete} onClick={() => onFinance(q.totalCents)}>Need help paying?</button>
-                    </div>
-                  )}
+                      </>
+                    ) : (
+                      <>
+                        <button className="btn btn-primary btn-small" disabled={!q.complete} onClick={() => void order(q.supplierId)}>Order with my money</button>
+                        <button className="btn btn-small" disabled={!q.complete} onClick={() => onFinance(q.totalCents)}>Need help paying?</button>
+                      </>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -168,11 +175,18 @@ export function RestockPage({ onFinance }: { onFinance: (totalCents: number) => 
         </Card>
       )}
 
-      <BudgetCard name={name} />
+      {onTheWay.length > 0 && (
+        <Card title="On the way">
+          <OrdersTable orders={onTheWay} name={name} onReceived={afterDelivery} />
+        </Card>
+      )}
 
-      <Card title="Orders and deliveries" action={<button className="btn btn-small" onClick={() => void orders.reload()}>Refresh</button>}>
-        {orders.loading && !orders.data ? <Loading /> : orders.error ? <ErrorBox message={orders.error} onRetry={orders.reload} /> : <OrdersTable orders={orders.data ?? []} name={name} onChanged={() => { void orders.reload(); void loadRecommended(); }} />}
-      </Card>
+      <details className="block">
+        <summary>More details: purchasing budget and past orders</summary>
+        <BudgetCard name={name} />
+        <h3 style={{ marginTop: 18 }}>Orders and deliveries</h3>
+        {orders.loading && !orders.data ? <Loading /> : orders.error ? <ErrorBox message={orders.error} onRetry={orders.reload} /> : <OrdersTable orders={orders.data ?? []} name={name} onReceived={afterDelivery} />}
+      </details>
     </div>
   );
 }
@@ -193,8 +207,9 @@ function BudgetCard({ name }: { name: (id: string) => string }) {
   }
 
   return (
-    <Card title="Purchasing budget">
-      <p className="muted small">Only have a fixed amount? EcoStock buys the items that will run out first and earn the most, in whole packs, and tells you what to leave for later.</p>
+    <section>
+      <h3>Purchasing budget</h3>
+      <p className="muted small">Short of money? Buy what runs out first, in whole packs.</p>
       <div className="form-grid">
         <div>
           <label className="label" htmlFor="budget">Money available ($)</label>
@@ -234,11 +249,11 @@ function BudgetCard({ name }: { name: (id: string) => string }) {
           )}
         </div>
       )}
-    </Card>
+    </section>
   );
 }
 
-function OrdersTable({ orders, name, onChanged }: { orders: Order[]; name: (id: string) => string; onChanged: () => void }) {
+function OrdersTable({ orders, name, onReceived }: { orders: Order[]; name: (id: string) => string; onReceived: (message: string) => void }) {
   const [receiving, setReceiving] = useState<number | null>(null);
   const [qty, setQty] = useState<Record<string, number>>({});
   const [rating, setRating] = useState(5);
@@ -257,9 +272,9 @@ function OrdersTable({ orders, name, onChanged }: { orders: Order[]; name: (id: 
 
   async function receive(o: Order) {
     try {
-      await api.receiveOrder(o.id, { items: o.items.map((i) => ({ productId: i.productId, quantity: qty[i.productId] ?? i.quantity })), rating, feedback: feedback || undefined });
+      const r = await api.receiveOrder(o.id, { items: o.items.map((i) => ({ productId: i.productId, quantity: qty[i.productId] ?? i.quantity })), rating, feedback: feedback || undefined });
       setReceiving(null);
-      onChanged();
+      onReceived(`Order #${o.id} received ${r.onTime ? "on time" : "late"}${r.fillRatePct !== null ? `, ${r.fillRatePct}% complete` : ""}. Stock updated.`);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -269,13 +284,13 @@ function OrdersTable({ orders, name, onChanged }: { orders: Order[]; name: (id: 
     <div className="table-wrap">
       <table className="table compact">
         <thead>
-          <tr><th>Order</th><th>Supplier</th><th className="num">Total</th><th>Delivery</th><th className="num">Complete</th><th className="num">Sold since</th><th>Rating</th></tr>
+          <tr><th>Order</th><th>Supplier</th><th className="num">Total</th><th>Delivery</th><th className="num hide-sm">Complete</th><th className="num hide-sm">Sold since</th><th className="hide-sm">Rating</th></tr>
         </thead>
         <tbody>
           {orders.map((o) => (
             <tr key={o.id}>
-              <td>#{o.id}<div className="small muted">{o.orderedOn}</div></td>
-              <td>{o.supplierName}<div className="small muted">{o.items.map((i) => `${i.quantity} ${name(i.productId)}`).join(", ")}</div></td>
+              <td>#{o.id}<div className="small muted hide-sm">{o.orderedOn}</div></td>
+              <td>{o.supplierName}<div className="small muted hide-sm">{o.items.map((i) => `${i.quantity} ${name(i.productId)}`).join(", ")}</div></td>
               <td className="num">
                 {usd(o.totalCents)}
                 {o.payment.paidBy === "bank" && <div className="small paid-bank">{o.payment.note}</div>}
@@ -300,7 +315,7 @@ function OrdersTable({ orders, name, onChanged }: { orders: Order[]; name: (id: 
                       <button className="btn btn-primary btn-small" onClick={() => void receive(o)}>Save delivery</button>
                       <button className="btn btn-small" onClick={() => setReceiving(null)}>Cancel</button>
                     </div>
-                    {error && <div className="small" style={{ color: "var(--red)" }}>{error}</div>}
+                    {error && <div className="small error-text">{error}</div>}
                   </div>
                 ) : (
                   <>
@@ -309,14 +324,14 @@ function OrdersTable({ orders, name, onChanged }: { orders: Order[]; name: (id: 
                   </>
                 )}
               </td>
-              <td className="num">{o.fillRatePct === null ? "" : `${o.fillRatePct}%`}</td>
-              <td className="num">{o.sellThroughPct === null ? "" : `${o.sellThroughPct}%`}</td>
-              <td>{o.rating ? <Stars value={o.rating} /> : ""}{o.feedback && <div className="small muted">{o.feedback}</div>}</td>
+              <td className="num hide-sm">{o.fillRatePct === null ? "" : `${o.fillRatePct}%`}</td>
+              <td className="num hide-sm">{o.sellThroughPct === null ? "" : `${o.sellThroughPct}%`}</td>
+              <td className="hide-sm">{o.rating ? <Stars value={o.rating} /> : ""}{o.feedback && <div className="small muted">{o.feedback}</div>}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="small muted">"Complete" is how much of the order arrived. "Sold since" is the share of the delivered stock already sold (sell-through).</p>
+      <p className="small muted">Complete: how much arrived. Sold since: share of the delivery already sold.</p>
     </div>
   );
 }

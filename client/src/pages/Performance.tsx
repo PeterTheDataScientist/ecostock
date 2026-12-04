@@ -20,14 +20,12 @@ export function PerformancePage({ go }: { go: (id: PageId) => void }) {
       >
         {loading && !p ? <Loading label="Adding up your records" /> : error || !p ? <ErrorBox message={error ?? "No data"} onRetry={reload} /> : (
           <>
-            <p className="muted small">{p.from} to {p.to}. Profit is an estimate from your records: sales minus the cost of the goods sold, damaged stock and running costs.</p>
+            <p className="muted small">{p.from} to {p.to}. Estimated from your records.</p>
             <div className="stats">
-              <Stat label="Sales" value={usd(p.revenueCents)} hint={`Cash ${usd(p.byPayment.cash)}, EcoCash ${usd(p.byPayment.ecocash)}`} />
-              <Stat label="Profit on goods" value={usd(p.grossProfitCents)} hint={`${p.grossMarginPct}% margin`} tone="good" />
-              <Stat label="Running costs" value={usd(p.expensesCents)} />
-              <Stat label="Damaged or expired" value={usd(p.stockLossCents)} tone={p.stockLossCents > 0 ? "warn" : undefined} />
+              <Stat label="Sales" value={usd(p.revenueCents)} />
+              <Stat label="Profit on goods" value={usd(p.grossProfitCents)} hint={`${p.grossMarginPct}% margin`} />
+              <Stat label="Costs" value={usd(p.expensesCents + p.stockLossCents)} hint="Running costs and damaged stock" />
               <Stat label="Estimated profit" value={usd(p.netProfitCents)} tone={p.netProfitCents > 0 ? "good" : "warn"} />
-              <Stat label="Cash left after buying stock" value={usd(p.cashFlowCents)} hint={`Stock bought ${usd(p.stockPurchasesCents)}`} tone={p.cashFlowCents >= 0 ? undefined : "warn"} />
             </div>
           </>
         )}
@@ -35,38 +33,18 @@ export function PerformancePage({ go }: { go: (id: PageId) => void }) {
 
       {p && (
         <>
-          {p.warnings.length > 0 && (
-            <div className="alert alert-warn">
-              {p.warnings.map((w) => <div key={w}>{w}</div>)}
-            </div>
-          )}
-          <div className="grid-2">
-            {p.savings && (
-              <Card title="Savings suggestion">
-                <p className="big">Put aside {usd(p.savings.weeklyAmountCents)} a week</p>
-                <p className="muted">{p.savings.reason}</p>
-                <p className="small">After 6 weeks that is {usd(p.savings.weeklyAmountCents * 6)} of your own money for stock, with no fees to pay.</p>
-                <button className="btn btn-small" onClick={() => go("learn")}>Why separate shop money?</button>
-              </Card>
-            )}
-            <Card title="Where the money went">
-              {Object.keys(p.expensesByCategory).length === 0 ? (
-                <p className="muted">No running costs recorded in this period.</p>
-              ) : (
-                <table className="table compact">
-                  <tbody>
-                    {Object.entries(p.expensesByCategory).sort((a, b) => b[1] - a[1]).map(([c, v]) => (
-                      <tr key={c}><td style={{ textTransform: "capitalize" }}>{c}</td><td className="num">{usd(v)}</td></tr>
-                    ))}
-                    {p.stockLossCents > 0 && <tr><td>Damaged or expired stock (at cost)</td><td className="num">{usd(p.stockLossCents)}</td></tr>}
-                  </tbody>
-                </table>
-              )}
-            </Card>
-          </div>
+          {p.warnings.length > 0 && <div className="alert alert-warn">{p.warnings.map((w) => <div key={w}>{w}</div>)}</div>}
 
-          <Card title="How each product is doing">
-            <p className="muted small">Sorted by profit. Turnover is how many times the current stock sold in the period. Days of cover above 21 means money is sitting on the shelf.</p>
+          {p.savings && (
+            <Card title="Savings suggestion">
+              <p className="big">Put aside {usd(p.savings.weeklyAmountCents)} a week</p>
+              <p className="muted small">{p.savings.reason} In 6 weeks: {usd(p.savings.weeklyAmountCents * 6)} for stock, with no fees.</p>
+              <button className="link-btn small" onClick={() => go("learn")}>Why keep shop money separate?</button>
+            </Card>
+          )}
+
+          <details className="block">
+            <summary>How each product is doing</summary>
             <div className="table-wrap">
               <table className="table compact">
                 <thead>
@@ -81,14 +59,28 @@ export function PerformancePage({ go }: { go: (id: PageId) => void }) {
                       <td className="num">{usd(r.grossProfitCents)}</td>
                       <td className="num">{r.marginPct}%</td>
                       <td className="num">{r.turnover}</td>
-                      <td className="num" style={r.daysOfCover !== null && r.daysOfCover > 21 ? { color: "#b7791f", fontWeight: 700 } : undefined}>{r.daysOfCover ?? "-"}</td>
+                      <td className="num" style={r.daysOfCover !== null && r.daysOfCover > 21 ? { color: "var(--warn)", fontWeight: 700 } : undefined}>{r.daysOfCover ?? "-"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            {p.slowMovers.length > 0 && <p className="small">Slow movers: {p.slowMovers.join(", ")}. Order less of these next time.</p>}
-          </Card>
+            {p.slowMovers.length > 0 && <p className="small">Slow movers: {p.slowMovers.join(", ")}. Order less of these.</p>}
+          </details>
+
+          <details className="block">
+            <summary>Costs and cash</summary>
+            <dl className="kv">
+              <dt>Cash in: cash</dt><dd>{usd(p.byPayment.cash)}</dd>
+              <dt>Cash in: EcoCash</dt><dd>{usd(p.byPayment.ecocash)}</dd>
+              {Object.entries(p.expensesByCategory).sort((a, b) => b[1] - a[1]).map(([c, v]) => (
+                <span key={c} style={{ display: "contents" }}><dt style={{ textTransform: "capitalize" }}>{c}</dt><dd>{usd(v)}</dd></span>
+              ))}
+              <dt>Damaged or expired (at cost)</dt><dd>{usd(p.stockLossCents)}</dd>
+              <dt>Stock bought</dt><dd>{usd(p.stockPurchasesCents)}</dd>
+              <dt>Cash left after buying stock</dt><dd>{usd(p.cashFlowCents)}</dd>
+            </dl>
+          </details>
         </>
       )}
     </div>

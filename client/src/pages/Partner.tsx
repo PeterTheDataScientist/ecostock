@@ -28,21 +28,17 @@ export function PartnerPage({ go }: { go: (id: PageId) => void }) {
 
   return (
     <div className="stack">
-      <SimulatedBanner>
-        This is what {v.lenderName} would receive from EcoStock, and only with the trader's consent. The bank is fictional, every decision is simulated, and all figures
-        come from one sample shop. EcoStock never lends.
-      </SimulatedBanner>
+      <SimulatedBanner>What {v.lenderName} would receive, only with the trader's consent. One sample shop. EcoStock never lends.</SimulatedBanner>
 
-      <Card title="Partner view: what the bank receives">
+      <Card title="What the bank receives">
         {v.consented ? (
           <p style={{ margin: 0 }}>
-            Mai Tendai agreed to share her Business Health Profile{v.ecocashHistoryShared ? ", including her EcoCash history" : " (her EcoCash history is not included)"}. She can
-            withdraw consent at any time on My data, and the bank then receives nothing new.
+            Shared with consent{v.ecocashHistoryShared ? ", including EcoCash history" : " (EcoCash history not included)"}. Mai Tendai can withdraw it on My data at any time.
           </p>
         ) : (
           <>
             <p style={{ margin: 0 }}>
-              <strong>Nothing is shared.</strong> Mai Tendai has not agreed to share her Business Health Profile, so the partner bank receives nothing at all.
+              <strong>Nothing is shared.</strong> Mai Tendai has not agreed to share her profile, so the bank receives nothing.
             </p>
             <div className="row">
               <button className="btn" onClick={() => go("finance")}>Go to Financing</button>
@@ -73,7 +69,7 @@ export function PartnerPage({ go }: { go: (id: PageId) => void }) {
                   ))}
                 </tbody>
               </table>
-              <p className="small muted">Every change is kept, so the bank can see exactly what the trader agreed to and when.</p>
+              <p className="small muted">Every change is kept.</p>
             </Card>
           </div>
           {v.econet && (
@@ -93,10 +89,7 @@ export function PartnerPage({ go }: { go: (id: PageId) => void }) {
                   tone={v.econet.repaymentsMade && v.econet.repaymentsOnTime === v.econet.repaymentsMade ? "good" : undefined}
                 />
               </div>
-              <p className="econet-note">
-                Computed from this one sample shop's own records. No other traders are shown or invented. More EcoCash takings, stock paid to suppliers through EcoCash
-                channels and repayments made on time are the value to Econet; in a real launch these figures would be reported only for shops that consent.
-              </p>
+              <p className="small muted" style={{ marginBottom: 0 }}>From this one sample shop's records. No other traders are invented.</p>
             </Card>
           )}
         </>
@@ -114,18 +107,21 @@ function ProfileCard({ profile }: { profile: PartnerView["profile"] }) {
         <span className="muted">/ 100</span>
         <span className={`band band-${profile.band}`}>{profile.band}</span>
       </div>
-      <p className="small"><strong>{profile.verifiedWeightPct}%</strong> of this score rests on verified data; the rest is self-reported by the trader.</p>
-      <ul className="components">
-        {profile.components.map((c) => (
-          <li key={c.key}>
-            <span className="small"><strong>{c.label}</strong> <EvidenceTag evidence={c.evidence} source={c.source} /></span>
-            <Meter value={c.score} label={c.label} />
-            <span className="small num">{c.score}</span>
-            <span className="detail">{c.detail} Source: {c.source}.</span>
-          </li>
-        ))}
-      </ul>
-      <p className="small muted">{profile.disclaimer}</p>
+      <p className="small"><strong>{profile.verifiedWeightPct}%</strong> of the score rests on verified data; the rest is self-reported.</p>
+      <details className="more">
+        <summary>What the score is made of</summary>
+        <ul className="components">
+          {profile.components.map((c) => (
+            <li key={c.key}>
+              <span className="small"><strong>{c.label}</strong> <EvidenceTag evidence={c.evidence} source={c.source} /></span>
+              <Meter value={c.score} label={c.label} />
+              <span className="small num">{c.score}</span>
+              <span className="detail">{c.detail} Source: {c.source}.</span>
+            </li>
+          ))}
+        </ul>
+        <p className="small muted">{profile.disclaimer}</p>
+      </details>
     </Card>
   );
 }
