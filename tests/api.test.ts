@@ -755,7 +755,7 @@ describe("team-only demo reset (DEMO_RESET_CODE)", () => {
   const guarded = () => createApp({ dbHandle: ctx.dbHandle, llm, clock: () => FIXED_NOW, resetCode: "tonkar-4821" });
 
   it("resets as before when no code is set, as in local runs and tests", async () => {
-    expect((await api().get("/api/health").expect(200)).body.demo).toEqual({ resetNeedsCode: false });
+    expect((await api().get("/api/health").expect(200)).body.demo).toMatchObject({ resetNeedsCode: false });
     await confirm([{ type: "sale", productId: "bread-loaf", quantity: 1 }]).expect(201);
     expect(await latestSource()).toBe("manual");
     await api().post("/api/demo/reset").expect(200);
@@ -764,7 +764,7 @@ describe("team-only demo reset (DEMO_RESET_CODE)", () => {
 
   it("refuses a missing or wrong code with 403, and resets with the right one", async () => {
     const app = guarded();
-    expect((await request(app).get("/api/health").expect(200)).body.demo).toEqual({ resetNeedsCode: true });
+    expect((await request(app).get("/api/health").expect(200)).body.demo).toMatchObject({ resetNeedsCode: true });
     await confirm([{ type: "sale", productId: "bread-loaf", quantity: 1 }]).expect(201);
     const missing = await request(app).post("/api/demo/reset").expect(403);
     expect(missing.body.error).toBe("Only the EcoStock team can reset the demo.");

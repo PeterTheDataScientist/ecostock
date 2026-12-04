@@ -16,6 +16,7 @@ EcoStock is a phone app for small shop owners like Mai Tendai, who runs a tucksh
 ## The live app
 
 - **Link:** https://ecostock-9hbu.onrender.com (works on a laptop and a phone).
+- **Team access code:** until we submit, the site may ask for a team access code. Use the team link that ends in `?code=...` (ask Peter); it signs the device in for 30 days. Give judges the same link. A wrong code just says it did not work, with no hint.
 - It is free hosting. Between 06:00 and 21:00 Harare time it is kept awake; outside those hours the first visit can take up to a minute.
 - The shop is **sample data** for one fictional shop, rebuilt every night. Anything you record is gone the next day, which is fine.
 - **Reset demo data** (bottom of every page) restores the sample shop. On the live site it asks for the **team code**. Get it from Peter; it is never written in the repository or in any document.
@@ -52,14 +53,14 @@ Do this once on your own before the expo. Start by pressing **Reset demo data**.
 
 ## What was tested, and how
 
-- **204 automated tests** run on every change (`npm test`): the business rules (stock predictions, supplier value, budgets, profit, the health profile, affordability, the true cost of credit, the stock loan limit), every API endpoint, and real CAIMEx replies replayed offline.
+- **215 automated tests** run on every change (`npm test`): the business rules (stock predictions, supplier value, budgets, profit, the health profile, affordability, the true cost of credit, the stock loan limit), every API endpoint, the team access and reset codes, and real CAIMEx replies replayed offline.
 - **Live CAIMEx tests** (`scripts/caimex_live_check.ts`) on 4 December 2026:
   - 15 realistic messages in Shona, English and mixed: all 15 read correctly in each of four runs, and the injection attempt added nothing;
   - the receipt photo was read correctly;
   - the English and Shona financing explanations passed our checks after one prompt fix;
   - explaining "margin" in Shona worked;
   - moderation and speech to text are not available on our free CAIMEx tier.
-- **A browser test** (`scripts/e2e_smoke.py`) clicks through every screen like a trader. It records, orders with her own money, finances an order and has the bank pay the supplier, checks the Partner view, goes offline and syncs. It passes with and without a CAIMEx key, and with the team reset code.
+- **A browser test** (`scripts/e2e_smoke.py`) clicks through every screen like a trader. It records, orders with her own money, finances an order and has the bank pay the supplier, checks the Partner view, goes offline and syncs. It passes with and without a CAIMEx key, and with the team access code and reset code switched on.
 - **GitHub Actions** runs the tests and the browser test on every push.
 - **The demo path was walked in a real browser with the live CAIMEx:**
   - reading a record took about 3 seconds;

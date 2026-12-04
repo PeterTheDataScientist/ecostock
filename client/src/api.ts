@@ -22,7 +22,7 @@ export interface Health {
   caimex: { configured: boolean; model: string; voiceAvailable: boolean | null };
   promptVersion: string;
   /** resetNeedsCode: the public demo asks for the team code before "Reset demo data". */
-  demo?: { resetNeedsCode: boolean };
+  demo?: { resetNeedsCode: boolean; accessCodeRequired?: boolean };
 }
 
 export interface ProductForecast extends ForecastResult {
@@ -245,6 +245,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError("Cannot reach the EcoStock server. Check your connection and try again.", 0);
   }
   const data = await res.json().catch(() => ({}));
+  // The team access cookie is missing or expired: reload, and the server shows the code screen.
+  if (res.status === 401 && (data as { accessRequired?: boolean }).accessRequired) window.location.reload();
   if (!res.ok) {
     const issues = (data as { issues?: { message: string }[] }).issues;
     const message = (data as { error?: string }).error ?? issues?.map((i) => i.message).join(". ");

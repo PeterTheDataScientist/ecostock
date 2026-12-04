@@ -6,7 +6,7 @@ The three-minute story of Mai Tendai, for the Econet E-Novate Hackathon 2026 exp
 
 ## Before every demo (two minutes)
 
-1. Open the site on the demo laptop **and** on a phone at least two minutes early. Outside 06:00 to 21:00 Harare time the free server sleeps, and the first visit can take up to a minute to wake it.
+1. Open the site on the demo laptop **and** on a phone at least two minutes early, using the **team link** (it ends in `?code=...`). While `DEMO_ACCESS_CODE` is set, the site asks for the team access code; the link fills it in and the device then stays signed in for 30 days. Give judges the same link (or a QR code of it). Outside 06:00 to 21:00 Harare time the free server sleeps, and the first visit can take up to a minute to wake it.
 2. Press **Reset demo data** (bottom of any page), confirm, and type the **team code** when asked. Visitors cannot reset the shop without it. The code is never written in the repository; ask Peter.
 3. Check the badge at the top right says **CAIMEx connected**. If it says "CAIMEx not connected", the demo still works on the offline reader; use the fallback lines below.
 4. Leave the laptop on the **Dashboard**.
@@ -122,7 +122,7 @@ The app installs to the phone's home screen and opens with no connection. Record
 
 ### 9. Why is there no login?
 
-The demo has no accounts on purpose, so judges can try it instantly, and it holds only sample data for one fictional shop. In production each trader signs in with her phone number and a one-time SMS code (never an EcoCash PIN). Every record belongs to one shop, and only that shop sees it. The partner bank sees only the Business Health Profile the trader consented to share (and, for a loan it made, that application and its repayments, as the Partner view shows), and she can withdraw that consent on My data.
+The demo has no accounts on purpose, so judges can try it instantly, and it holds only sample data for one fictional shop. The code screen you may have seen is a temporary gate for the whole demo until we submit, not a user account. In production each trader signs in with her phone number and a one-time SMS code (never an EcoCash PIN). Every record belongs to one shop, and only that shop sees it. The partner bank sees only the Business Health Profile the trader consented to share (and, for a loan it made, that application and its repayments, as the Partner view shows), and she can withdraw that consent on My data.
 
 ## Sources for the competitor answers
 

@@ -40,6 +40,8 @@ const app = createApp({
   staticDir: path.resolve(process.cwd(), "dist/client"),
   // Public demo: set DEMO_RESET_CODE so only the team can reset the sample shop. Unset, anyone can (local runs).
   resetCode: process.env.DEMO_RESET_CODE?.trim() || undefined,
+  // Temporary: set DEMO_ACCESS_CODE to keep the whole site to the team and invited judges. Unset, it is fully open.
+  accessCode: process.env.DEMO_ACCESS_CODE?.trim() || undefined,
 });
 const port = Number(process.env.PORT ?? 3001);
 

@@ -4,7 +4,6 @@
  * clock) are passed in, so tests can build the app with an in-memory database
  * and a fake CAIMEx (dependency injection).
  */
-import { createHash, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
@@ -36,6 +35,7 @@ import type { LlmClient } from "./caimex";
 import { shopDate, systemClock, type Clock } from "./clock";
 import type { DbHandle } from "./db/client";
 import { resetAndSeed } from "./db/seed";
+import { accessGate, sameSecret } from "./access";
 import { AppError } from "./errors";
 import { PROMPT_VERSION } from "./prompts";
 import { failureLimit, rateLimit } from "./rateLimit";
@@ -50,16 +50,12 @@ export interface AppDeps {
   aiRateLimit?: { capacity: number; refillPerMinute: number };
   /** DEMO_RESET_CODE: when set, only someone with this code can reset the public demo. */
   resetCode?: string;
+  /** DEMO_ACCESS_CODE: when set, the whole site except GET /api/health needs the team access code. */
+  accessCode?: string;
 }
 
 export const RESET_FORBIDDEN = "Only the EcoStock team can reset the demo.";
 
-/** Compare without leaking, through timing, how much of the code was right. */
-function sameCode(given: string | undefined, expected: string): boolean {
-  if (!given) return false;
-  const digest = (v: string) => createHash("sha256").update(v).digest();
-  return timingSafeEqual(digest(given), digest(expected));
-}
 
 const positiveId = (raw: string | string[] | undefined) => {
   const id = Number(raw);
@@ -67,11 +63,13 @@ const positiveId = (raw: string | string[] | undefined) => {
   return id;
 };
 
-export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRateLimit = { capacity: 60, refillPerMinute: 20 }, resetCode }: AppDeps) {
+export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRateLimit = { capacity: 60, refillPerMinute: 20 }, resetCode, accessCode }: AppDeps) {
   const db = dbHandle.db;
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1); // behind Render's proxy, so req.ip is the visitor
+  // Temporary team access code for the whole site (pages, assets and API), when set.
+  if (accessCode) app.use(accessGate(accessCode));
   // Small bodies everywhere, except voice notes and receipt photos.
   const small = express.json({ limit: "64kb" });
   const large = express.json({ limit: "6mb" });
@@ -88,7 +86,7 @@ export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRat
       // voiceAvailable: null until the first voice note, false when the CAIMEx plan refuses speech to text.
       caimex: { configured: llm.configured, model: llm.model, voiceAvailable: llm.voiceAvailable },
       promptVersion: PROMPT_VERSION,
-      demo: { resetNeedsCode: Boolean(resetCode) },
+      demo: { resetNeedsCode: Boolean(resetCode), accessCodeRequired: Boolean(accessCode) },
     });
   });
 
@@ -395,7 +393,7 @@ export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRat
     // The nightly refresh runs inside the server (server/index.ts) and never needs the code.
     if (resetCode) {
       if (resetGuesses.blocked(req)) throw new AppError(429, "Too many wrong team codes from this device. Please wait a few minutes.");
-      if (!sameCode(req.get("x-reset-code")?.trim(), resetCode)) {
+      if (!sameSecret(req.get("x-reset-code")?.trim(), resetCode)) {
         resetGuesses.failed(req);
         throw new AppError(403, RESET_FORBIDDEN);
       }

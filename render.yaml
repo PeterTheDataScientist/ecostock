@@ -23,6 +23,9 @@ services:
       # Optional: a Neon (free Postgres) connection string. Without it the app uses embedded PGlite.
       - key: DATABASE_URL
         sync: false
+      # Optional, temporary: a team access code for the whole site (GET /api/health stays open). Remove it to go public.
+      - key: DEMO_ACCESS_CODE
+        sync: false
       # Recommended for the public demo: a team code so only the team can press Reset demo data.
       - key: DEMO_RESET_CODE
         sync: false

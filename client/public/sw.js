@@ -4,7 +4,7 @@
  * (fresh when online, cached when offline); hashed assets are cache-first.
  * API calls are never cached here: offline records go to the outbox in the app.
  */
-const CACHE = "ecostock-shell-v2";
+const CACHE = "ecostock-shell-v3";
 const SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png"];
 
 self.addEventListener("install", (event) => {
@@ -26,8 +26,11 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put("/", copy));
+          // Only a real page becomes the offline copy, never an error or the team access screen.
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put("/", copy));
+          }
           return res;
         })
         .catch(() => caches.match("/")),

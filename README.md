@@ -108,7 +108,7 @@ Typical times: 2 to 4 seconds to read a message (up to 7.6 for the long whole-da
 - **Consent first and recorded**: every consent change is a new row, visible on My data, and nothing is shared without it.
 - **Your data is yours**: one tap downloads everything. Spreadsheet formulas in exports are neutralised (CSV injection).
 - **Secrets stay out of code**: the CAIMEx key lives in environment settings, is never logged and never reaches the browser.
-- **No login in the demo, on purpose; accounts in production**: the demo has no accounts so judges can try it instantly, and it holds only sample data for one fictional shop. Only the team can reset it (`DEMO_RESET_CODE`). In production each trader signs in with her phone number and a one-time SMS code (never an EcoCash PIN), every record belongs to one shop and only that shop sees it, and the partner bank sees only the Business Health Profile the trader consented to share (and, for a loan it made, that application and its repayments), which she can withdraw on My data.
+- **No login in the demo, on purpose; accounts in production**: the demo has no accounts so judges can try it instantly, and it holds only sample data for one fictional shop. Only the team can reset it (`DEMO_RESET_CODE`), and until we submit, a temporary team access code (`DEMO_ACCESS_CODE`) keeps the whole site to the team and the people we invite; it is a gate, not a user account. In production each trader signs in with her phone number and a one-time SMS code (never an EcoCash PIN), every record belongs to one shop and only that shop sees it, and the partner bank sees only the Business Health Profile the trader consented to share (and, for a loan it made, that application and its repayments), which she can withdraw on My data.
 
 ## Architecture
 
@@ -174,6 +174,7 @@ Demo data is seeded on first start and can be restored any time with **Reset dem
 | `CAIMEX_STT_MODEL` | `auto-stt` | Speech-to-text model. |
 | `CAIMEX_TIMEOUT_MS` | `15000` | Per-request timeout for reading records and receipts. Explanations always get 30 seconds. |
 | `DATABASE_URL` | empty | Postgres connection string (for example Neon). Empty uses embedded PGlite in `.data/pglite`. |
+| `DEMO_ACCESS_CODE` | empty | Temporary team access code for the whole site. When set, every page and API route except `GET /api/health` shows an "Enter team access code" screen; the right code sets an httpOnly, SameSite=Lax cookie for 30 days, and a link ending in `?code=...` works too, so the team can share one link. A wrong code gets a friendly message and no hint (five wrong tries per device, then a pause). Empty: the site is fully open, as in local runs, tests and after we submit. |
 | `DEMO_RESET_CODE` | empty | Team code for **Reset demo data** on a public demo. When set, the button asks for it and the API answers 403 "Only the EcoStock team can reset the demo." to a missing or wrong code (five wrong tries per device, then a pause). Empty: anyone can reset, as in local runs and tests. The nightly refresh never needs it. |
 | `DEMO_DAILY_REFRESH` | `true` | Rebuild the sample shop once a new day starts, so a long-running demo always has fresh history. Set to `false` for real use. |
 | `PORT` | `3001` | HTTP port. |
@@ -183,14 +184,14 @@ Demo data is seeded on first start and can be restored any time with **Reset dem
 No paid services are needed.
 
 1. **Database (optional, recommended):** create a free project at [neon.tech](https://neon.tech) and copy its connection string. Without it the app uses embedded PGlite, which resets when the server restarts.
-2. **App:** in [Render](https://render.com), choose **New > Blueprint** and pick this repository. `render.yaml` creates one free web service. When asked, paste your `CAIMEX_API_KEY`, a team `DEMO_RESET_CODE` (so visitors cannot reset the shop in the middle of a demo) and, if you made one, the Neon `DATABASE_URL`.
+2. **App:** in [Render](https://render.com), choose **New > Blueprint** and pick this repository. `render.yaml` creates one free web service. When asked, paste your `CAIMEX_API_KEY`, optionally a temporary `DEMO_ACCESS_CODE` (remove it when the site should be public), a team `DEMO_RESET_CODE` (so visitors cannot reset the shop in the middle of a demo) and, if you made one, the Neon `DATABASE_URL`.
 3. Render builds and starts the app and checks `/api/health`. Every push to `main` redeploys.
 4. Free Render services sleep after about 15 idle minutes. `.github/workflows/keep-warm.yml` pings the health check every 10 minutes from 06:00 to 21:00 Harare time, so judges never wait for a cold start, while staying inside Render's 750 free hours a month. Set the repository variable `DEMO_URL` if your service URL differs from `https://ecostock-9hbu.onrender.com`.
 
 ## Tests
 
 ```bash
-npm test            # 204 unit, API integration and recorded CAIMEx reply tests
+npm test            # 215 unit, API integration and recorded CAIMEx reply tests
 npm run typecheck
 python scripts/e2e_smoke.py http://localhost:3001   # browser test (needs the app running)
 ```
@@ -201,7 +202,7 @@ The API tests use an in-memory database and a fake CAIMEx, and cover: CAIMEx out
 
 (For the team: the expo script with answers to the hardest judge questions is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md), and a plain-words tour for Phillimon and Vimbai is in [docs/TEAM_GUIDE.md](docs/TEAM_GUIDE.md).)
 
-Open https://ecostock-9hbu.onrender.com. The whole story, from a sale to a bank-paid stock order, takes about three minutes:
+Open https://ecostock-9hbu.onrender.com (if it asks for a team access code, use the link we sent you, which ends in `?code=`). The whole story, from a sale to a bank-paid stock order, takes about three minutes:
 
 1. **Record**: tap the example "Ndatengesa mafuta mashanu, bread gumi neEcoCash", check the lines (note "Safety check: EcoStock"), **Confirm and save**. Try "Ndatenga shuga 20 pa $2.25 each kubva kuMutapa, transport $4" too, or **Scan a receipt**. (Voice notes need a CAIMEx tier with speech to text; see How CAIMEx is used.)
 2. **Dashboard**: today's sales and profit move, and the payment split shows EcoCash.
@@ -238,6 +239,7 @@ Open https://ecostock-9hbu.onrender.com. The whole story, from a sale to a bank-
 | GET | `/api/export?format=csv` | Download all records |
 | GET / POST | `/api/learn`, `/api/learn/explain` | Lessons and word explanations |
 | POST | `/api/demo/reset` | Restore the sample shop. Needs the `x-reset-code` header when `DEMO_RESET_CODE` is set |
+| POST | `/access` | The team access code form (only when `DEMO_ACCESS_CODE` is set). Every other route then needs its cookie, except `GET /api/health` |
 
 ## Roadmap
 

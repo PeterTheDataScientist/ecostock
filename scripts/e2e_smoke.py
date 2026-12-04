@@ -7,9 +7,10 @@ Usage (with the app running, e.g. `npm run build && npm start`):
     pip install playwright && python -m playwright install chromium
     python scripts/e2e_smoke.py http://localhost:3001
 
-If the server has DEMO_RESET_CODE set (the public demo), set the same variable
-for this script so it can answer the "Team code" prompt of Reset demo data:
-    DEMO_RESET_CODE=... python scripts/e2e_smoke.py https://ecostock-9hbu.onrender.com
+If the server has DEMO_ACCESS_CODE or DEMO_RESET_CODE set (the public demo), set
+the same variables for this script, so it can open the site and answer the
+"Team code" prompt of Reset demo data:
+    DEMO_ACCESS_CODE=... DEMO_RESET_CODE=... python scripts/e2e_smoke.py https://ecostock-9hbu.onrender.com
 """
 import os
 import re
@@ -19,6 +20,7 @@ from playwright.sync_api import expect, sync_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3001"
 RESET_CODE = os.environ.get("DEMO_RESET_CODE", "")
+ACCESS_CODE = os.environ.get("DEMO_ACCESS_CODE", "")
 OUT = "screenshots"
 os.makedirs(OUT, exist_ok=True)
 # Steps that wait on CAIMEx when a key is set. A live reply takes 2 to 15 seconds, and the
@@ -34,6 +36,19 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append(str(e)))
     # Accept the reset confirmation; answer the team code prompt when the server asks for one.
     page.on("dialog", lambda d: d.accept(RESET_CODE) if d.type == "prompt" else d.accept())
+
+    if ACCESS_CODE:
+        # The whole site is behind the team access code: a wrong code is refused without a hint, the right one opens it.
+        page.goto(f"{BASE}/#/dashboard")
+        expect(page.get_by_role("heading", name="Enter team access code")).to_be_visible()
+        page.get_by_label("Team access code").fill("not-the-team-code")
+        page.get_by_role("button", name="Open EcoStock").click()
+        expect(page.get_by_text("That code did not work. Please check it with the EcoStock team.")).to_be_visible()
+        page.get_by_label("Team access code").fill(ACCESS_CODE)
+        page.get_by_role("button", name="Open EcoStock").click()
+        expect(page.get_by_text("Sales today")).to_be_visible()
+        # The code screen answers 401 on purpose; those two responses are not app errors.
+        errors.clear()
 
     # Start from the sample shop every run.
     page.goto(f"{BASE}/#/dashboard")
@@ -191,6 +206,10 @@ with sync_playwright() as p:
 
     # Mobile view of the dashboard and record screen
     mobile = browser.new_page(viewport={"width": 390, "height": 844})
+    if ACCESS_CODE:
+        # A new browser has no cookie yet: the shared team link opens it.
+        mobile.goto(f"{BASE}/?code={ACCESS_CODE}")
+        expect(mobile.get_by_text("Sales today")).to_be_visible()
     mobile.goto(f"{BASE}/#/dashboard")
     expect(mobile.get_by_text("Sales today")).to_be_visible()
     mobile.screenshot(path=f"{OUT}/12-mobile-dashboard.png", full_page=True)
