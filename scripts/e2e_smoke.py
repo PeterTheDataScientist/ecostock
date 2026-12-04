@@ -90,6 +90,8 @@ def landing_and_sign_in(page):
         expect(page.locator(".landing-foot").get_by_text(line, exact=True)).to_be_visible()
     preview = page.get_by_role("img", name=re.compile("The EcoStock dashboard"))
     expect(preview).to_be_visible()
+    # Over a real network the image can still be downloading when it first shows, so wait for it.
+    preview.evaluate("img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; })")
     assert preview.evaluate("img => img.complete && img.naturalWidth > 0"), "the dashboard preview should load"
     # Nothing sticks out sideways at this width.
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "the landing page should not scroll sideways"
