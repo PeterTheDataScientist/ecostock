@@ -6,6 +6,10 @@ and saves a screenshot of each screen to ./screenshots.
 Usage (with the app running, e.g. `npm run build && npm start`):
     pip install playwright && python -m playwright install chromium
     python scripts/e2e_smoke.py http://localhost:3001
+
+If the server has DEMO_RESET_CODE set (the public demo), set the same variable
+for this script so it can answer the "Team code" prompt of Reset demo data:
+    DEMO_RESET_CODE=... python scripts/e2e_smoke.py https://ecostock-9hbu.onrender.com
 """
 import os
 import re
@@ -14,6 +18,7 @@ import sys
 from playwright.sync_api import expect, sync_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3001"
+RESET_CODE = os.environ.get("DEMO_RESET_CODE", "")
 OUT = "screenshots"
 os.makedirs(OUT, exist_ok=True)
 # Steps that wait on CAIMEx when a key is set. A live reply takes 2 to 15 seconds, and the
@@ -27,7 +32,8 @@ with sync_playwright() as p:
     errors = []
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.on("dialog", lambda d: d.accept())
+    # Accept the reset confirmation; answer the team code prompt when the server asks for one.
+    page.on("dialog", lambda d: d.accept(RESET_CODE) if d.type == "prompt" else d.accept())
 
     # Start from the sample shop every run.
     page.goto(f"{BASE}/#/dashboard")

@@ -34,7 +34,13 @@ if (process.env.DEMO_DAILY_REFRESH !== "false") {
 }
 
 const llm = caimexFromEnv();
-const app = createApp({ dbHandle, llm, staticDir: path.resolve(process.cwd(), "dist/client") });
+const app = createApp({
+  dbHandle,
+  llm,
+  staticDir: path.resolve(process.cwd(), "dist/client"),
+  // Public demo: set DEMO_RESET_CODE so only the team can reset the sample shop. Unset, anyone can (local runs).
+  resetCode: process.env.DEMO_RESET_CODE?.trim() || undefined,
+});
 const port = Number(process.env.PORT ?? 3001);
 
 const server = app.listen(port, () => {

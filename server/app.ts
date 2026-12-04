@@ -4,6 +4,7 @@
  * clock) are passed in, so tests can build the app with an in-memory database
  * and a fake CAIMEx (dependency injection).
  */
+import { createHash, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
@@ -37,7 +38,7 @@ import type { DbHandle } from "./db/client";
 import { resetAndSeed } from "./db/seed";
 import { AppError } from "./errors";
 import { PROMPT_VERSION } from "./prompts";
-import { rateLimit } from "./rateLimit";
+import { failureLimit, rateLimit } from "./rateLimit";
 import * as repo from "./repo";
 
 export interface AppDeps {
@@ -47,6 +48,17 @@ export interface AppDeps {
   staticDir?: string;
   /** AI calls allowed per visitor before waiting (token bucket). */
   aiRateLimit?: { capacity: number; refillPerMinute: number };
+  /** DEMO_RESET_CODE: when set, only someone with this code can reset the public demo. */
+  resetCode?: string;
+}
+
+export const RESET_FORBIDDEN = "Only the EcoStock team can reset the demo.";
+
+/** Compare without leaking, through timing, how much of the code was right. */
+function sameCode(given: string | undefined, expected: string): boolean {
+  if (!given) return false;
+  const digest = (v: string) => createHash("sha256").update(v).digest();
+  return timingSafeEqual(digest(given), digest(expected));
 }
 
 const positiveId = (raw: string | string[] | undefined) => {
@@ -55,7 +67,7 @@ const positiveId = (raw: string | string[] | undefined) => {
   return id;
 };
 
-export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRateLimit = { capacity: 60, refillPerMinute: 20 } }: AppDeps) {
+export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRateLimit = { capacity: 60, refillPerMinute: 20 }, resetCode }: AppDeps) {
   const db = dbHandle.db;
   const app = express();
   app.disable("x-powered-by");
@@ -66,6 +78,8 @@ export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRat
   const LARGE = new Set(["/api/voice/transcribe", "/api/purchases/scan"]);
   app.use((req, res, next) => (LARGE.has(req.path) ? large(req, res, next) : small(req, res, next)));
   const aiLimit = rateLimit(aiRateLimit);
+  // Five wrong team codes per device, then one more try every two minutes.
+  const resetGuesses = failureLimit({ capacity: 5, refillPerMinute: 0.5 });
 
   app.get("/api/health", (_req, res) => {
     res.json({
@@ -74,6 +88,7 @@ export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRat
       // voiceAvailable: null until the first voice note, false when the CAIMEx plan refuses speech to text.
       caimex: { configured: llm.configured, model: llm.model, voiceAvailable: llm.voiceAvailable },
       promptVersion: PROMPT_VERSION,
+      demo: { resetNeedsCode: Boolean(resetCode) },
     });
   });
 
@@ -376,7 +391,15 @@ export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRat
     res.json({ term, ...(await explainTerm(term, language, llm)) });
   });
 
-  app.post("/api/demo/reset", async (_req, res) => {
+  app.post("/api/demo/reset", async (req, res) => {
+    // The nightly refresh runs inside the server (server/index.ts) and never needs the code.
+    if (resetCode) {
+      if (resetGuesses.blocked(req)) throw new AppError(429, "Too many wrong team codes from this device. Please wait a few minutes.");
+      if (!sameCode(req.get("x-reset-code")?.trim(), resetCode)) {
+        resetGuesses.failed(req);
+        throw new AppError(403, RESET_FORBIDDEN);
+      }
+    }
     await resetAndSeed(db, clock());
     res.json({ ok: true });
   });

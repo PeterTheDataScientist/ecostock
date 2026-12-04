@@ -21,6 +21,8 @@ export interface Health {
   /** voiceAvailable: null until the first voice note, false when the CAIMEx plan has no speech to text. */
   caimex: { configured: boolean; model: string; voiceAvailable: boolean | null };
   promptVersion: string;
+  /** resetNeedsCode: the public demo asks for the team code before "Reset demo data". */
+  demo?: { resetNeedsCode: boolean };
 }
 
 export interface ProductForecast extends ForecastResult {
@@ -291,7 +293,8 @@ export const api = {
   setConsent: (scope: "ecocash_history" | "share_profile_with_lender", granted: boolean) => post<Consents>("/api/consents", { scope, granted }),
   learn: () => request<{ lessons: Lesson[]; glossary: string[] }>("/api/learn"),
   explain: (term: string, language: "en" | "sn") => post<{ term: string; text: string; source: "caimex" | "glossary" | "none" }>("/api/learn/explain", { term, language }),
-  resetDemo: () => post<{ ok: true }>("/api/demo/reset"),
+  resetDemo: (code?: string) =>
+    request<{ ok: true }>("/api/demo/reset", { method: "POST", body: "{}", headers: code ? { "x-reset-code": code } : {} }),
 };
 
 export const usd = (cents: number) => `${cents < 0 ? "-" : ""}$${(Math.abs(cents) / 100).toFixed(2)}`;

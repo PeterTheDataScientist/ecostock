@@ -173,6 +173,7 @@ Demo data is seeded on first start and can be restored any time with **Reset dem
 | `CAIMEX_STT_MODEL` | `auto-stt` | Speech-to-text model. |
 | `CAIMEX_TIMEOUT_MS` | `15000` | Per-request timeout for reading records and receipts. Explanations always get 30 seconds. |
 | `DATABASE_URL` | empty | Postgres connection string (for example Neon). Empty uses embedded PGlite in `.data/pglite`. |
+| `DEMO_RESET_CODE` | empty | Team code for **Reset demo data** on a public demo. When set, the button asks for it and the API answers 403 "Only the EcoStock team can reset the demo." to a missing or wrong code (five wrong tries per device, then a pause). Empty: anyone can reset, as in local runs and tests. The nightly refresh never needs it. |
 | `DEMO_DAILY_REFRESH` | `true` | Rebuild the sample shop once a new day starts, so a long-running demo always has fresh history. Set to `false` for real use. |
 | `PORT` | `3001` | HTTP port. |
 
@@ -181,7 +182,7 @@ Demo data is seeded on first start and can be restored any time with **Reset dem
 No paid services are needed.
 
 1. **Database (optional, recommended):** create a free project at [neon.tech](https://neon.tech) and copy its connection string. Without it the app uses embedded PGlite, which resets when the server restarts.
-2. **App:** in [Render](https://render.com), choose **New > Blueprint** and pick this repository. `render.yaml` creates one free web service. When asked, paste your `CAIMEX_API_KEY` and, if you made one, the Neon `DATABASE_URL`.
+2. **App:** in [Render](https://render.com), choose **New > Blueprint** and pick this repository. `render.yaml` creates one free web service. When asked, paste your `CAIMEX_API_KEY`, a team `DEMO_RESET_CODE` (so visitors cannot reset the shop in the middle of a demo) and, if you made one, the Neon `DATABASE_URL`.
 3. Render builds and starts the app and checks `/api/health`. Every push to `main` redeploys.
 4. Free Render services sleep after about 15 idle minutes. `.github/workflows/keep-warm.yml` pings the health check every 10 minutes from 06:00 to 21:00 Harare time, so judges never wait for a cold start, while staying inside Render's 750 free hours a month. Set the repository variable `DEMO_URL` if your service URL differs from `https://ecostock-9hbu.onrender.com`.
 
@@ -233,7 +234,7 @@ Open https://ecostock-9hbu.onrender.com. The whole story, from a sale to a bank-
 | GET / POST | `/api/consents` | Consent state and history |
 | GET | `/api/export?format=csv` | Download all records |
 | GET / POST | `/api/learn`, `/api/learn/explain` | Lessons and word explanations |
-| POST | `/api/demo/reset` | Restore the sample shop |
+| POST | `/api/demo/reset` | Restore the sample shop. Needs the `x-reset-code` header when `DEMO_RESET_CODE` is set |
 
 ## Roadmap
 

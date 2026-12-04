@@ -37,3 +37,29 @@ export function rateLimit({ capacity, refillPerMinute, now = () => Date.now() }:
     next();
   };
 }
+
+/**
+ * Counts failed attempts per visitor (for example a wrong team code) and stops
+ * a visitor after `capacity` failures until the allowance refills. Successful
+ * attempts cost nothing, so other people's mistakes on shared expo Wi-Fi do not
+ * lock the team out unless someone keeps guessing.
+ */
+export function failureLimit({ capacity, refillPerMinute, now = () => Date.now() }: { capacity: number; refillPerMinute: number; now?: () => number }) {
+  const buckets = new Map<string, { tokens: number; at: number }>();
+  const bucket = (req: Pick<Request, "headers" | "ip">) => {
+    const key = visitorKey(req);
+    const t = now();
+    const b = buckets.get(key) ?? { tokens: capacity, at: t };
+    b.tokens = Math.min(capacity, b.tokens + ((t - b.at) / 60000) * refillPerMinute);
+    b.at = t;
+    buckets.set(key, b);
+    if (buckets.size > 5000) buckets.clear();
+    return b;
+  };
+  return {
+    blocked: (req: Pick<Request, "headers" | "ip">) => bucket(req).tokens < 1,
+    failed: (req: Pick<Request, "headers" | "ip">) => {
+      bucket(req).tokens -= 1;
+    },
+  };
+}

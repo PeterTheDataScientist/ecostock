@@ -749,3 +749,45 @@ describe("Partner view (simulated, one sample shop)", () => {
     expect(withEco.verifiedWeightPct).toBeGreaterThan(p.verifiedWeightPct);
   });
 });
+
+describe("team-only demo reset (DEMO_RESET_CODE)", () => {
+  const latestSource = async () => ((await api().get("/api/records?limit=1").expect(200)).body as { source: string }[])[0]!.source;
+  const guarded = () => createApp({ dbHandle: ctx.dbHandle, llm, clock: () => FIXED_NOW, resetCode: "tonkar-4821" });
+
+  it("resets as before when no code is set, as in local runs and tests", async () => {
+    expect((await api().get("/api/health").expect(200)).body.demo).toEqual({ resetNeedsCode: false });
+    await confirm([{ type: "sale", productId: "bread-loaf", quantity: 1 }]).expect(201);
+    expect(await latestSource()).toBe("manual");
+    await api().post("/api/demo/reset").expect(200);
+    expect(await latestSource()).toBe("seed");
+  });
+
+  it("refuses a missing or wrong code with 403, and resets with the right one", async () => {
+    const app = guarded();
+    expect((await request(app).get("/api/health").expect(200)).body.demo).toEqual({ resetNeedsCode: true });
+    await confirm([{ type: "sale", productId: "bread-loaf", quantity: 1 }]).expect(201);
+    const missing = await request(app).post("/api/demo/reset").expect(403);
+    expect(missing.body.error).toBe("Only the EcoStock team can reset the demo.");
+    const wrong = await request(app).post("/api/demo/reset").set("x-reset-code", "tonkar-4820").expect(403);
+    expect(wrong.body.error).toBe("Only the EcoStock team can reset the demo.");
+    expect(await latestSource()).toBe("manual");
+    await request(app).post("/api/demo/reset").set("x-reset-code", "tonkar-4821").expect(200);
+    expect(await latestSource()).toBe("seed");
+  });
+
+  it("stops a device after five wrong codes, even if the sixth is right", async () => {
+    const app = guarded();
+    for (let i = 0; i < 5; i++) await request(app).post("/api/demo/reset").set("x-reset-code", `guess-${i}`).expect(403);
+    const blocked = await request(app).post("/api/demo/reset").set("x-reset-code", "tonkar-4821").expect(429);
+    expect(blocked.body.error).toMatch(/wrong team codes/);
+    // Another device is not affected.
+    await request(app).post("/api/demo/reset").set("x-forwarded-for", "41.9.9.9").set("x-reset-code", "tonkar-4821").expect(200);
+  });
+
+  it("leaves the nightly refresh alone, since it runs inside the server", async () => {
+    guarded();
+    const { refreshIfStale } = await import("../server/db/seed");
+    expect(await refreshIfStale(ctx.dbHandle.db, new Date(FIXED_NOW.getTime() + 2 * 86400000))).toBe(true);
+    await api().post("/api/demo/reset").expect(200);
+  });
+});

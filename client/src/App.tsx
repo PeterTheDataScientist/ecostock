@@ -70,8 +70,18 @@ export function App() {
 
   async function reset() {
     if (!window.confirm("Reset all demo data? This restores the sample shop.")) return;
-    await api.resetDemo();
-    setRefreshKey((k) => k + 1);
+    let code: string | undefined;
+    if (health?.demo?.resetNeedsCode) {
+      const entered = window.prompt("Team code to reset the demo:");
+      if (!entered?.trim()) return;
+      code = entered.trim();
+    }
+    try {
+      await api.resetDemo(code);
+      setRefreshKey((k) => k + 1);
+    } catch (e) {
+      window.alert((e as Error).message);
+    }
   }
 
   return (
