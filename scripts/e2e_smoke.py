@@ -52,7 +52,10 @@ with sync_playwright() as p:
 
     # Start from the sample shop every run.
     page.goto(f"{BASE}/#/dashboard")
-    page.get_by_role("button", name="Reset demo data").first.click()
+    # Wait for the reset to finish: on the live site it takes a few seconds, and the app
+    # re-renders when it completes, which would wipe anything typed in the meantime.
+    with page.expect_response(lambda r: "/api/demo/reset" in r.url, timeout=60000):
+        page.get_by_role("button", name="Reset demo data").first.click()
 
     # 1. Dashboard
     page.goto(f"{BASE}/#/dashboard")
