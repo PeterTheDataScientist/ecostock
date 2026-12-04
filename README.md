@@ -108,6 +108,7 @@ Typical times: 2 to 4 seconds to read a message (up to 7.6 for the long whole-da
 - **Consent first and recorded**: every consent change is a new row, visible on My data, and nothing is shared without it.
 - **Your data is yours**: one tap downloads everything. Spreadsheet formulas in exports are neutralised (CSV injection).
 - **Secrets stay out of code**: the CAIMEx key lives in environment settings, is never logged and never reaches the browser.
+- **No login in the demo, on purpose; accounts in production**: the demo has no accounts so judges can try it instantly, and it holds only sample data for one fictional shop. Only the team can reset it (`DEMO_RESET_CODE`). In production each trader signs in with her phone number and a one-time SMS code (never an EcoCash PIN), every record belongs to one shop and only that shop sees it, and the partner bank sees only the Business Health Profile the trader consented to share (and, for a loan it made, that application and its repayments), which she can withdraw on My data.
 
 ## Architecture
 
@@ -189,7 +190,7 @@ No paid services are needed.
 ## Tests
 
 ```bash
-npm test            # 180 unit, API integration and recorded CAIMEx reply tests
+npm test            # 204 unit, API integration and recorded CAIMEx reply tests
 npm run typecheck
 python scripts/e2e_smoke.py http://localhost:3001   # browser test (needs the app running)
 ```
@@ -197,6 +198,8 @@ python scripts/e2e_smoke.py http://localhost:3001   # browser test (needs the ap
 The API tests use an in-memory database and a fake CAIMEx, and cover: CAIMEx output validation, hallucinated products, outages and missing keys, moderation blocks, voice and receipt paths, stock never below zero, idempotent and offline-safe confirms, weighted cost, returns and refunds, stock counts, supplier reliability, deliveries with shortfalls, budgets, profit, the health profile with and without EcoCash, consent, the full financing journey (terms, simulated decision, accept, reminders, repayment, help, no stacking), invented amounts in explanations, CSV injection, rate limiting and daily demo refresh. Real CAIMEx replies recorded by the live check (`tests/fixtures/caimex/`) are replayed offline through the same validation, including two real replies the guard rail must keep rejecting. The browser test drives all seven priorities plus learning, privacy, and recording offline then syncing; it passes with no key (as in CI) and with a live CAIMEx key. GitHub Actions runs everything on every push.
 
 ## For judges: try it in three minutes
+
+(For the team: the expo script with answers to the hardest judge questions is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md), and a plain-words tour for Phillimon and Vimbai is in [docs/TEAM_GUIDE.md](docs/TEAM_GUIDE.md).)
 
 Open https://ecostock-9hbu.onrender.com. The whole story, from a sale to a bank-paid stock order, takes about three minutes:
 
