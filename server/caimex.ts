@@ -1,0 +1,154 @@
+/**
+ * CAIMEx client. CAIMEx (Econet's AI gateway) exposes an OpenAI-compatible
+ * API, so this is a thin, dependency-free wrapper around fetch with the
+ * reliability features a live demo needs:
+ *
+ *  - a hard timeout per request (AbortController)
+ *  - retries with exponential backoff and jitter on 429, 5xx and network errors
+ *  - JSON output requested via response_format, with a retry without it if the
+ *    routed model rejects that parameter
+ *  - tolerant JSON extraction (models sometimes wrap JSON in code fences)
+ *  - a moderation check that degrades gracefully if the endpoint is absent
+ *
+ * The key is read from the environment and never logged or sent to the browser.
+ */
+
+export interface LlmClient {
+  readonly configured: boolean;
+  readonly model: string;
+  chatJson(system: string, user: string): Promise<unknown>;
+  moderate(text: string): Promise<{ available: boolean; flagged: boolean; categories: string[] }>;
+}
+
+export interface CaimexOptions {
+  apiKey?: string;
+  baseUrl?: string;
+  model?: string;
+  timeoutMs?: number;
+  maxRetries?: number;
+  fetchImpl?: typeof fetch;
+  log?: (event: string, data: Record<string, unknown>) => void;
+}
+
+export class CaimexError extends Error {
+  constructor(message: string, public readonly status?: number) {
+    super(message);
+    this.name = "CaimexError";
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Pull the first JSON object out of a model reply, ignoring code fences or chatter. */
+export function extractJson(text: string): unknown {
+  const trimmed = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/, "").trim();
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    const start = trimmed.indexOf("{");
+    const end = trimmed.lastIndexOf("}");
+    if (start >= 0 && end > start) return JSON.parse(trimmed.slice(start, end + 1));
+    throw new CaimexError("CAIMEx reply was not valid JSON");
+  }
+}
+
+export class CaimexClient implements LlmClient {
+  readonly configured: boolean;
+  readonly model: string;
+  private readonly apiKey: string;
+  private readonly baseUrl: string;
+  private readonly timeoutMs: number;
+  private readonly maxRetries: number;
+  private readonly fetchImpl: typeof fetch;
+  private readonly log: NonNullable<CaimexOptions["log"]>;
+
+  constructor(opts: CaimexOptions = {}) {
+    this.apiKey = opts.apiKey ?? "";
+    this.configured = this.apiKey.length > 0;
+    this.baseUrl = (opts.baseUrl ?? "https://api.caimex.ai/v1").replace(/\/+$/, "");
+    this.model = opts.model ?? "caimex/auto";
+    this.timeoutMs = opts.timeoutMs ?? 15000;
+    this.maxRetries = opts.maxRetries ?? 2;
+    this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.log = opts.log ?? ((event, data) => console.log(JSON.stringify({ event, ...data })));
+  }
+
+  private async post(path: string, body: unknown): Promise<Response> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+      const started = Date.now();
+      try {
+        const res = await this.fetchImpl(`${this.baseUrl}${path}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.apiKey}` },
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+        this.log("caimex.request", { path, status: res.status, attempt, ms: Date.now() - started });
+        if (res.status === 429 || res.status >= 500) {
+          lastError = new CaimexError(`CAIMEx returned ${res.status}`, res.status);
+        } else {
+          return res;
+        }
+      } catch (err) {
+        lastError = err;
+        this.log("caimex.error", { path, attempt, ms: Date.now() - started, error: (err as Error).name });
+      } finally {
+        clearTimeout(timer);
+      }
+      if (attempt < this.maxRetries) await sleep(300 * 2 ** attempt + Math.random() * 200);
+    }
+    throw lastError instanceof CaimexError ? lastError : new CaimexError("CAIMEx did not respond");
+  }
+
+  async chatJson(system: string, user: string): Promise<unknown> {
+    if (!this.configured) throw new CaimexError("CAIMEx is not configured");
+    const base = {
+      model: this.model,
+      temperature: 0,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+    };
+    let res = await this.post("/chat/completions", { ...base, response_format: { type: "json_object" } });
+    if (res.status === 400) {
+      // Some routed models do not accept response_format; the prompt still demands JSON.
+      res = await this.post("/chat/completions", base);
+    }
+    if (!res.ok) throw new CaimexError(`CAIMEx returned ${res.status}`, res.status);
+    const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    const content = data.choices?.[0]?.message?.content;
+    if (typeof content !== "string" || content.length === 0) throw new CaimexError("CAIMEx returned an empty reply");
+    return extractJson(content);
+  }
+
+  async moderate(text: string): Promise<{ available: boolean; flagged: boolean; categories: string[] }> {
+    if (!this.configured) return { available: false, flagged: false, categories: [] };
+    try {
+      const res = await this.post("/moderations", { input: text });
+      if (!res.ok) return { available: false, flagged: false, categories: [] };
+      const data = (await res.json()) as { results?: { flagged?: boolean; categories?: Record<string, boolean> }[] };
+      const result = data.results?.[0];
+      const categories = Object.entries(result?.categories ?? {})
+        .filter(([, v]) => v)
+        .map(([k]) => k);
+      return { available: true, flagged: Boolean(result?.flagged), categories };
+    } catch {
+      // Moderation being down must not stop a trader recording a sale; the
+      // confirm step and strict output validation still apply.
+      return { available: false, flagged: false, categories: [] };
+    }
+  }
+}
+
+export function caimexFromEnv(env: NodeJS.ProcessEnv = process.env): CaimexClient {
+  return new CaimexClient({
+    apiKey: env.CAIMEX_API_KEY?.trim(),
+    baseUrl: env.CAIMEX_BASE_URL?.trim() || undefined,
+    model: env.CAIMEX_MODEL?.trim() || undefined,
+    timeoutMs: env.CAIMEX_TIMEOUT_MS ? Number(env.CAIMEX_TIMEOUT_MS) : undefined,
+  });
+}
