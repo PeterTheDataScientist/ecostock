@@ -55,7 +55,7 @@ const positiveId = (raw: string | string[] | undefined) => {
   return id;
 };
 
-export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRateLimit = { capacity: 30, refillPerMinute: 6 } }: AppDeps) {
+export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRateLimit = { capacity: 60, refillPerMinute: 20 } }: AppDeps) {
   const db = dbHandle.db;
   const app = express();
   app.disable("x-powered-by");

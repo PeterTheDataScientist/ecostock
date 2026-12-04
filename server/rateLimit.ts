@@ -6,10 +6,22 @@
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "./errors";
 
+/**
+ * Who is the visitor? Render sits behind Cloudflare, so req.ip can be a proxy
+ * address shared by everyone. Prefer the visitor address the edge reports.
+ * These headers can be faked, which is acceptable here: this limiter protects
+ * the AI budget on a demo, it is not a security boundary.
+ */
+export function visitorKey(req: Pick<Request, "headers" | "ip">): string {
+  const h = req.headers;
+  const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.split(",")[0]?.trim();
+  return first(h["cf-connecting-ip"]) || first(h["true-client-ip"]) || first(h["x-forwarded-for"]) || req.ip || "unknown";
+}
+
 export function rateLimit({ capacity, refillPerMinute, now = () => Date.now() }: { capacity: number; refillPerMinute: number; now?: () => number }) {
   const buckets = new Map<string, { tokens: number; at: number }>();
   return (req: Request, _res: Response, next: NextFunction) => {
-    const key = req.ip ?? "unknown";
+    const key = visitorKey(req);
     const t = now();
     const b = buckets.get(key) ?? { tokens: capacity, at: t };
     b.tokens = Math.min(capacity, b.tokens + ((t - b.at) / 60000) * refillPerMinute);

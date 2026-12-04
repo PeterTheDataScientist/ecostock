@@ -629,3 +629,12 @@ describe("free tier: voice notes", () => {
     expect((await api().get("/api/health").expect(200)).body.caimex.voiceAvailable).toBe(true);
   });
 });
+
+describe("visitor key behind Render and Cloudflare", () => {
+  it("uses the edge's visitor address before the proxy address", async () => {
+    const { visitorKey } = await import("../server/rateLimit");
+    expect(visitorKey({ headers: { "cf-connecting-ip": "41.1.1.1", "x-forwarded-for": "9.9.9.9" }, ip: "10.0.0.1" })).toBe("41.1.1.1");
+    expect(visitorKey({ headers: { "x-forwarded-for": "41.2.2.2, 172.68.0.1" }, ip: "172.68.0.1" })).toBe("41.2.2.2");
+    expect(visitorKey({ headers: {}, ip: "10.0.0.1" })).toBe("10.0.0.1");
+  });
+});
