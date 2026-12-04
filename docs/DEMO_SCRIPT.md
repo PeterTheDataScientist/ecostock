@@ -11,7 +11,7 @@ The three-minute story of Mai Tendai, for the Econet E-Novate Hackathon 2026 exp
 3. Check the badge at the top right says **CAIMEx connected**. If it says "CAIMEx not connected", the demo still works on the offline reader; use the fallback lines below.
 4. Leave the laptop on the **Dashboard**.
 
-Dollar amounts change a little from day to day, because the sample shop is rebuilt every night. Read the figures off the screen; never quote them from memory.
+Dollar amounts change a little from day to day, because the sample shop is rebuilt every night, and through the day, because sample customers are added every hour from 06:30 to 20:00 Harare time. Read the figures off the screen; never quote them from memory.
 
 ## The three-minute version
 

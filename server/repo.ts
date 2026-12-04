@@ -580,14 +580,16 @@ export async function listOrders(db: Db, now: Date) {
   const loanIds = [...new Set(rows.map((o) => o.financingId).filter((id): id is number => id !== null))];
   const loans = loanIds.length ? await db.select({ id: financingRequests.id, approvedCents: financingRequests.approvedCents }).from(financingRequests).where(inArray(financingRequests.id, loanIds)) : [];
   const approvedByLoan = new Map(loans.map((l) => [l.id, l.approvedCents]));
+  // Sell-through counts the units sold after the delivery arrived (by time, so sales
+  // earlier on the delivery day are not credited to it).
+  const arrivedAt = (o: (typeof rows)[number]) => o.receivedAt ?? new Date(`${o.receivedOn}T00:00:00+02:00`);
   const received = rows.filter((o) => o.receivedOn);
-  const earliest = received.map((o) => o.receivedOn!).sort()[0];
+  const earliest = received.map(arrivedAt).sort((a, b) => a.getTime() - b.getTime())[0];
   const soldRows = earliest
     ? await db
-        .select({ productId: sales.productId, date: sales.soldOn, quantity: sql<number>`sum(${sales.quantity})::int` })
+        .select({ productId: sales.productId, at: sales.createdAt, quantity: sales.quantity })
         .from(sales)
-        .where(gte(sales.soldOn, earliest))
-        .groupBy(sales.productId, sales.soldOn)
+        .where(gte(sales.createdAt, earliest))
     : [];
   const today = shopDate(now);
   return rows.map((o) => {
@@ -596,7 +598,8 @@ export async function listOrders(db: Db, now: Date) {
     if (o.receivedOn && o.receivedItems) {
       const delivered = o.receivedItems.reduce((a, i) => a + i.quantity, 0);
       const sold = o.receivedItems.reduce((a, i) => {
-        const units = soldRows.filter((r) => r.productId === i.productId && r.date >= o.receivedOn!).reduce((s, r) => s + Number(r.quantity), 0);
+        const from = arrivedAt(o).getTime();
+        const units = soldRows.filter((r) => r.productId === i.productId && r.at.getTime() >= from).reduce((s, r) => s + Number(r.quantity), 0);
         return a + Math.min(i.quantity, Math.max(0, units));
       }, 0);
       sellThroughPct = delivered ? Math.round((sold / delivered) * 100) : null;

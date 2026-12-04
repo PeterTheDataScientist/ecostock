@@ -7,7 +7,7 @@ import path from "node:path";
 import { createApp } from "./app";
 import { caimexFromEnv } from "./caimex";
 import { createDb } from "./db/client";
-import { isEmpty, refreshIfStale, resetAndSeed } from "./db/seed";
+import { isEmpty, refreshIfStale, resetAndSeed, topUpToday } from "./db/seed";
 
 if (fs.existsSync(".env")) {
   try {
@@ -23,14 +23,26 @@ if (await isEmpty(dbHandle.db)) {
   console.log(JSON.stringify({ event: "seeded_demo_data" }));
 }
 
-// Public demo: rebuild the sample shop when a new day starts, so predictions stay meaningful.
+// Public demo: rebuild the sample shop when a new day starts, so predictions stay meaningful,
+// and keep it trading: each hour that has passed since opening gets its sample sales.
 if (process.env.DEMO_DAILY_REFRESH !== "false") {
-  const freshen = () =>
-    refreshIfStale(dbHandle.db, new Date())
-      .then((done) => done && console.log(JSON.stringify({ event: "demo_data_refreshed" })))
-      .catch((e: Error) => console.error(JSON.stringify({ event: "demo_refresh_failed", message: e.message })));
+  const freshen = async () => {
+    try {
+      const now = new Date();
+      if (await refreshIfStale(dbHandle.db, now)) console.log(JSON.stringify({ event: "demo_data_refreshed" }));
+      const added = await topUpToday(dbHandle.db, now);
+      if (added > 0) console.log(JSON.stringify({ event: "demo_sales_added", lines: added }));
+    } catch (e) {
+      console.error(JSON.stringify({ event: "demo_refresh_failed", message: (e as Error).message }));
+    }
+  };
   await freshen();
-  setInterval(freshen, 60 * 60 * 1000).unref();
+  // Run just after the top of each hour, when an hour slot has just finished.
+  const msToNextHour = 3_600_000 - (Date.now() % 3_600_000) + 5_000;
+  setTimeout(() => {
+    void freshen();
+    setInterval(() => void freshen(), 3_600_000).unref();
+  }, msToNextHour).unref();
 }
 
 const llm = caimexFromEnv();

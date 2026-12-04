@@ -4,14 +4,18 @@
  * bakery, running costs, damaged stock and a customer return), plus twelve
  * weeks of EcoCash takings. It is generated from a fixed random seed, so every
  * reset looks the same, and always ends "today", so the forecast is meaningful
- * whenever the demo is opened. ALL OF THIS IS SAMPLE DATA.
+ * whenever the demo is opened. Today is a trading day too: sales are added
+ * hour by hour from opening (06:30 Harare) up to the current time, see
+ * topUpToday. ALL OF THIS IS SAMPLE DATA.
  */
-import { sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { CATALOG, SUPPLIERS_BY_ID } from "../../shared/catalog";
+import { planDay, scaleToBand, slotsDue } from "../../shared/dayTrade";
 import { quoteSupplier } from "../../shared/suppliers";
-import { addDays, shopDate } from "../clock";
+import { addDays, shopDate, shopInstant, shopMinute } from "../clock";
 import type { Db } from "./client";
-import { adjustments, ecocashReceipts, expenses, orders, products, purchases, sales } from "./schema";
+import { adjustments, ecocashReceipts, expenses, orders, products, purchases, saleBatches, sales } from "./schema";
 
 /** mulberry32: tiny deterministic PRNG, good enough for sample data. */
 function prng(seed: number) {
@@ -44,18 +48,103 @@ const ORDER_HISTORY: { supplierId: string; orderedAgo: number; receivedAgo: numb
 ];
 
 /**
- * Keep a long-running public demo looking like today. The sample history
- * always ends yesterday when it is created; once a new day has started after
- * that, the forecast would see empty days, so the sample shop is rebuilt.
+ * Keep a long-running public demo looking like today. The sample history runs
+ * up to yesterday when it is created; once a new day has started, the shop
+ * would show an empty day in the middle of its week, so it is rebuilt.
  * Only the demo deployment uses this (DEMO_DAILY_REFRESH), and visitors' test
- * records from earlier days are cleared with it.
+ * records from earlier days are cleared with it. History rows are the seeded
+ * sales without a batch; today's hourly sample sales do not count here.
  */
 export async function refreshIfStale(db: Db, now: Date): Promise<boolean> {
-  const rows = await db.select({ latest: sql<string | null>`max(${sales.soldOn})` }).from(sales).where(sql`${sales.source} = 'seed'`);
+  const rows = await db
+    .select({ latest: sql<string | null>`max(${sales.soldOn})` })
+    .from(sales)
+    .where(and(eq(sales.source, "seed"), isNull(sales.batchId)));
   const latest = rows[0]?.latest ?? null;
   if (latest && latest >= addDays(shopDate(now), -1)) return false;
   await resetAndSeed(db, now);
   return true;
+}
+
+/** One fixed id per hour slot: a name-based UUID (version 5 layout) of the slot key. */
+export function slotBatchId(key: string): string {
+  const h = createHash("sha1").update(`ecostock-sample-day:${key}`).digest("hex");
+  const variant = ((parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/**
+ * The sample shop is open right now. Add today's sample sales for every hour
+ * slot that has fully passed and is still missing, from opening (06:30) up to
+ * the current time and never after closing (20:00).
+ *
+ * - Idempotent: each slot claims one fixed sale batch (slotBatchId of
+ *   "seed-YYYY-MM-DD-HH"), so a slot is added once however often this runs.
+ * - The day is scaled from the last seven days of sample history, so a full
+ *   day lands near the shop's recent daily average.
+ * - Stock goes down with each sale, through the same guarded update as a real
+ *   sale; an item that would take stock below zero is skipped.
+ * - Nothing a person recorded is read, changed or removed.
+ *
+ * Returns the number of sale lines added.
+ */
+export async function topUpToday(db: Db, now: Date): Promise<number> {
+  const today = shopDate(now);
+  const due = slotsDue(today, shopMinute(now));
+  if (due.length === 0) return 0;
+
+  const since = addDays(today, -7);
+  const history = await db
+    .select({ productId: sales.productId, units: sql<number>`coalesce(sum(${sales.quantity}), 0)::int` })
+    .from(sales)
+    .where(and(eq(sales.source, "seed"), isNull(sales.batchId), gte(sales.soldOn, since), lt(sales.soldOn, today)))
+    .groupBy(sales.productId);
+  if (history.length === 0) return 0; // not the sample shop
+
+  const shelf = await db.select().from(products);
+  const byId = new Map(shelf.map((p) => [p.id, p]));
+  const rates = scaleToBand(
+    history
+      .filter((h) => byId.has(h.productId) && Number(h.units) > 0)
+      .map((h) => ({ id: h.productId, priceCents: byId.get(h.productId)!.priceCents, unitsPerDay: Number(h.units) / 7 })),
+  );
+  const plan = planDay(today, rates);
+
+  let added = 0;
+  for (const slot of due) {
+    added += await db.transaction(async (tx) => {
+      const claimed = await tx
+        .insert(saleBatches)
+        .values({ id: slotBatchId(slot.key), rawText: slot.key, source: "seed", createdAt: shopInstant(today, slot.endMinute) })
+        .onConflictDoNothing()
+        .returning({ id: saleBatches.id });
+      if (claimed.length === 0) return 0; // this hour is already in
+      let n = 0;
+      for (const s of plan.filter((x) => x.slotKey === slot.key)) {
+        const p = byId.get(s.productId)!;
+        const updated = await tx
+          .update(products)
+          .set({ stockQty: sql`${products.stockQty} - ${s.quantity}` })
+          .where(and(eq(products.id, s.productId), gte(products.stockQty, s.quantity)))
+          .returning({ id: products.id });
+        if (updated.length === 0) continue; // not enough on the shelf: skip this item
+        await tx.insert(sales).values({
+          batchId: claimed[0]!.id,
+          productId: s.productId,
+          quantity: s.quantity,
+          unitPriceCents: p.priceCents,
+          totalCents: s.quantity * p.priceCents,
+          soldOn: today,
+          source: "seed",
+          paymentMethod: s.paymentMethod,
+          createdAt: shopInstant(today, s.minute),
+        });
+        n++;
+      }
+      return n;
+    });
+  }
+  return added;
 }
 
 export async function isEmpty(db: Db): Promise<boolean> {
@@ -75,6 +164,7 @@ export async function resetAndSeed(db: Db, now: Date): Promise<void> {
       sql`TRUNCATE TABLE help_requests, consents, adjustments, expenses, purchases, sales, sale_batches, orders, financing_requests, ecocash_receipts, products RESTART IDENTITY CASCADE`,
     );
 
+    // The shelf as the shop opens today. Today's sample sales take stock off it (topUpToday).
     await tx.insert(products).values(
       CATALOG.map((p) => ({
         id: p.id,
@@ -92,7 +182,7 @@ export async function resetAndSeed(db: Db, now: Date): Promise<void> {
     const saleRows: (typeof sales.$inferInsert)[] = [];
     const receiptRows: (typeof ecocashReceipts.$inferInsert)[] = [];
 
-    // Oldest day first. Days 1..84 ago; today starts empty so live demo records stand out.
+    // Oldest day first. Days 1..84 ago; today's sales are added hour by hour after the reset (topUpToday).
     for (let daysAgo = RECEIPT_HISTORY_DAYS; daysAgo >= 1; daysAgo--) {
       const day = addDays(today, -daysAgo);
       const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
@@ -179,11 +269,13 @@ export async function resetAndSeed(db: Db, now: Date): Promise<void> {
       }
     }
 
-    // Bread comes from the bakery every second day, collected by the owner.
-    for (let daysAgo = SALES_HISTORY_DAYS; daysAgo >= 2; daysAgo -= 2) {
+    // Bread comes from the bakery every second day, collected by the owner. Today is a
+    // bakery day: the 06:00 collection is already on the shelf (opening stock).
+    for (let daysAgo = SALES_HISTORY_DAYS; daysAgo >= 0; daysAgo -= 2) {
       const day = addDays(today, -daysAgo);
-      purchaseRows.push({ productId: "bread-loaf", quantity: 42, unitCostCents: 95, totalCents: 42 * 95, paymentMethod: "cash", purchasedOn: day, source: "seed", createdAt: at(day, 7) });
-      expenseRows.push({ category: "transport", amountCents: 100, paymentMethod: "cash", spentOn: day, note: "Kombi to the bakery", source: "seed", createdAt: at(day, 7) });
+      const hour = daysAgo === 0 ? 6 : 7;
+      purchaseRows.push({ productId: "bread-loaf", quantity: 42, unitCostCents: 95, totalCents: 42 * 95, paymentMethod: "cash", purchasedOn: day, source: "seed", createdAt: at(day, hour) });
+      expenseRows.push({ category: "transport", amountCents: 100, paymentMethod: "cash", spentOn: day, note: "Kombi to the bakery", source: "seed", createdAt: at(day, hour) });
     }
 
     // Running costs.
@@ -222,4 +314,7 @@ export async function resetAndSeed(db: Db, now: Date): Promise<void> {
       createdAt: at(addDays(today, -8), 16),
     });
   });
+
+  // Today's sample sales up to now.
+  await topUpToday(db, now);
 }

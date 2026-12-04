@@ -39,7 +39,7 @@ export const CATALOG: CatalogProduct[] = [
     packSize: 6,
     leadTimeDays: 2,
     coverDays: 7,
-    openingStock: 13,
+    openingStock: 16,
     typicalDailySales: 5.5,
   },
   {
@@ -65,7 +65,7 @@ export const CATALOG: CatalogProduct[] = [
     packSize: 10,
     leadTimeDays: 1,
     coverDays: 2,
-    openingStock: 32,
+    openingStock: 42,
     typicalDailySales: 18,
   },
   {

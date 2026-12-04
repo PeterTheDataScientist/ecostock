@@ -181,7 +181,7 @@ Demo data is seeded on first start and can be restored any time with **Reset dem
 | `DATABASE_URL` | empty | Postgres connection string (for example Neon). Empty uses embedded PGlite in `.data/pglite`. |
 | `DEMO_ACCESS_CODE` | empty | Temporary team access code for the whole site. When set, every page and API route except `GET /api/health` shows an "Enter team access code" screen; the right code sets an httpOnly, SameSite=Lax cookie for 30 days, and a link ending in `?code=...` works too, so the team can share one link. A wrong code gets a friendly message and no hint (five wrong tries per device, then a pause). Empty: the site is fully open, as in local runs, tests and after we submit. |
 | `DEMO_RESET_CODE` | empty | Team code for **Reset demo data** on a public demo. When set, the button asks for it and the API answers 403 "Only the EcoStock team can reset the demo." to a missing or wrong code (five wrong tries per device, then a pause). Empty: anyone can reset, as in local runs and tests. The nightly refresh never needs it. |
-| `DEMO_DAILY_REFRESH` | `true` | Rebuild the sample shop once a new day starts, so a long-running demo always has fresh history. Set to `false` for real use. |
+| `DEMO_DAILY_REFRESH` | `true` | Keep the sample shop live: rebuild it once a new day starts, so a long-running demo always has fresh history, and add today's sample sales hour by hour from opening (06:30 Harare) to the current time, closing at 20:00. Each hour is added once under a fixed id, stock goes down to match (never below zero), and nothing a person recorded is touched. Set to `false` for real use. |
 | `PORT` | `3001` | HTTP port. |
 
 ### Deploy for free (Render + Neon)

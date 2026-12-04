@@ -182,11 +182,12 @@ describe("voice notes and receipt photos", () => {
 describe("inventory updates on confirmed records", () => {
   it("sales reduce stock and show on the dashboard with the payment method", async () => {
     const before = await stockOf("bread-loaf");
+    const salesBefore = (await api().get("/api/dashboard").expect(200)).body.todayRevenueCents as number;
     const res = await confirm([{ type: "sale", productId: "bread-loaf", quantity: 3, paymentMethod: "ecocash" }]).expect(201);
     expect(res.body.stock[0].stockAfter).toBe(before - 3);
     expect(await stockOf("bread-loaf")).toBe(before - 3);
     const dash = await api().get("/api/dashboard").expect(200);
-    expect(dash.body.todayRevenueCents).toBe(3 * 120);
+    expect(dash.body.todayRevenueCents).toBe(salesBefore + 3 * 120);
   });
 
   it("purchases add stock and move the cost price to the weighted average", async () => {
@@ -201,6 +202,7 @@ describe("inventory updates on confirmed records", () => {
   it("damaged goods leave stock; customer returns come back and are refunded", async () => {
     const bread = await stockOf("bread-loaf");
     const rice = await stockOf("rice-2kg");
+    const salesBefore = (await api().get("/api/dashboard").expect(200)).body.todayRevenueCents as number;
     await confirm([
       { type: "adjustment", productId: "bread-loaf", quantity: 2, reason: "damaged" },
       { type: "adjustment", productId: "rice-2kg", quantity: 1, reason: "returned" },
@@ -208,7 +210,7 @@ describe("inventory updates on confirmed records", () => {
     expect(await stockOf("bread-loaf")).toBe(bread - 2);
     expect(await stockOf("rice-2kg")).toBe(rice + 1);
     const dash = await api().get("/api/dashboard").expect(200);
-    expect(dash.body.todayRevenueCents).toBe(-320);
+    expect(dash.body.todayRevenueCents).toBe(salesBefore - 320);
   });
 
   it("expenses lower profit without touching stock", async () => {
@@ -539,12 +541,19 @@ describe("demo freshness", () => {
   it("rebuilds the sample shop only once a new day has passed", async () => {
     const { refreshIfStale } = await import("../server/db/seed");
     expect(await refreshIfStale(ctx.dbHandle.db, FIXED_NOW)).toBe(false);
+    // Today's hourly sample sales do not make the shop look fresh: only the history counts.
+    const { topUpToday } = await import("../server/db/seed");
+    await topUpToday(ctx.dbHandle.db, new Date("2026-12-04T19:30:00+02:00"));
+    expect(await refreshIfStale(ctx.dbHandle.db, new Date("2026-12-04T23:00:00+02:00"))).toBe(false);
+    // The very next day is stale: the history ends the day before the new yesterday.
+    expect(await refreshIfStale(ctx.dbHandle.db, new Date(FIXED_NOW.getTime() + 86400000))).toBe(true);
+    await request(ctx.app).post("/api/demo/reset").expect(200);
     await confirm([{ type: "sale", productId: "bread-loaf", quantity: 1 }]).expect(201);
     const twoDaysLater = new Date(FIXED_NOW.getTime() + 2 * 86400000);
     expect(await refreshIfStale(ctx.dbHandle.db, twoDaysLater)).toBe(true);
-    // Rebuilt for the new day, so history ends the day before it.
+    // Rebuilt for the new day: history up to yesterday, plus that day's sales up to 10:00.
     const sales = (await api().get("/api/export")).body.sales as { soldOn: string }[];
-    expect(sales.map((s) => s.soldOn).sort().at(-1)).toBe("2026-12-05");
+    expect(sales.map((s) => s.soldOn).sort().at(-1)).toBe("2026-12-06");
     await request(ctx.app).post("/api/demo/reset").expect(200);
   });
 });
@@ -789,5 +798,121 @@ describe("team-only demo reset (DEMO_RESET_CODE)", () => {
     const { refreshIfStale } = await import("../server/db/seed");
     expect(await refreshIfStale(ctx.dbHandle.db, new Date(FIXED_NOW.getTime() + 2 * 86400000))).toBe(true);
     await api().post("/api/demo/reset").expect(200);
+  });
+});
+
+describe("the sample shop is open right now: hourly top-up", () => {
+  const harare = (d: Date) => d.toLocaleTimeString("en-GB", { timeZone: "Africa/Harare", hour12: false });
+  const at = (hhmm: string, date = "2026-12-04") => new Date(`${date}T${hhmm}:00+02:00`);
+  const seedToday = async () => {
+    const { sales } = await import("../server/db/schema");
+    const { and, eq, isNotNull } = await import("drizzle-orm");
+    return ctx.dbHandle.db.select().from(sales).where(and(eq(sales.soldOn, "2026-12-04"), eq(sales.source, "seed"), isNotNull(sales.batchId)));
+  };
+  const slotKeys = async () => {
+    const { saleBatches } = await import("../server/db/schema");
+    const rows = await ctx.dbHandle.db.select().from(saleBatches);
+    return rows.map((r) => r.rawText).filter((k) => k.startsWith("seed-")).sort();
+  };
+
+  it("opens at 10:00 with the sales from 06:30 up to now, cash and EcoCash, one batch per hour", async () => {
+    const rows = await seedToday();
+    expect(rows.length).toBeGreaterThan(5);
+    for (const r of rows) {
+      expect(harare(r.createdAt) >= "06:30:00").toBe(true);
+      expect(harare(r.createdAt) < "10:00:00").toBe(true);
+      expect(r.totalCents).toBe(r.quantity * r.unitPriceCents);
+    }
+    expect(new Set(rows.map((r) => r.paymentMethod))).toEqual(new Set(["cash", "ecocash"]));
+    expect(await slotKeys()).toEqual(["seed-2026-12-04-06", "seed-2026-12-04-07", "seed-2026-12-04-08", "seed-2026-12-04-09"]);
+    const { slotBatchId } = await import("../server/db/seed");
+    expect(new Set(rows.map((r) => r.batchId))).toEqual(new Set((await slotKeys()).map(slotBatchId)));
+    const dash = (await api().get("/api/dashboard").expect(200)).body;
+    expect(dash.todayRevenueCents).toBe(rows.reduce((a, r) => a + r.totalCents, 0));
+    expect(dash.todayRevenueCents).toBeGreaterThan(1000);
+  });
+
+  it("is idempotent: running it again adds nothing, and an hour is never added twice", async () => {
+    const { topUpToday } = await import("../server/db/seed");
+    const before = await seedToday();
+    expect(await topUpToday(ctx.dbHandle.db, FIXED_NOW)).toBe(0);
+    expect(await topUpToday(ctx.dbHandle.db, at("10:59"))).toBe(0);
+    expect(await seedToday()).toHaveLength(before.length);
+    const added = await topUpToday(ctx.dbHandle.db, at("14:30"));
+    expect(added).toBeGreaterThan(0);
+    expect(await topUpToday(ctx.dbHandle.db, at("14:30"))).toBe(0);
+    expect(await seedToday()).toHaveLength(before.length + added);
+    expect((await slotKeys()).at(-1)).toBe("seed-2026-12-04-13");
+  });
+
+  it("adds nothing after the current time", async () => {
+    const { topUpToday } = await import("../server/db/seed");
+    await topUpToday(ctx.dbHandle.db, at("15:10"));
+    for (const r of await seedToday()) expect(harare(r.createdAt) < "15:00:00").toBe(true);
+    expect((await slotKeys()).at(-1)).toBe("seed-2026-12-04-14");
+  });
+
+  it("adds nothing after closing at 20:00, and a full day lands at $85 to $130, about 60% EcoCash", async () => {
+    const { topUpToday } = await import("../server/db/seed");
+    await topUpToday(ctx.dbHandle.db, at("23:45"));
+    expect(await topUpToday(ctx.dbHandle.db, at("23:59"))).toBe(0);
+    const rows = await seedToday();
+    for (const r of rows) expect(harare(r.createdAt) < "20:00:00").toBe(true);
+    expect(await slotKeys()).toHaveLength(14);
+    const day = rows.reduce((a, r) => a + r.totalCents, 0);
+    expect(day).toBeGreaterThanOrEqual(8500);
+    expect(day).toBeLessThanOrEqual(13000);
+    const eco = rows.filter((r) => r.paymentMethod === "ecocash").reduce((a, r) => a + r.totalCents, 0) / day;
+    expect(eco).toBeGreaterThan(0.45);
+    expect(eco).toBeLessThan(0.75);
+  });
+
+  it("adds nothing before opening on a new day", async () => {
+    const { topUpToday } = await import("../server/db/seed");
+    expect(await topUpToday(ctx.dbHandle.db, at("06:20", "2026-12-05"))).toBe(0);
+  });
+
+  it("takes stock off the shelf to match, so stock and sales agree", async () => {
+    const { topUpToday } = await import("../server/db/seed");
+    const { CATALOG } = await import("../shared/catalog");
+    await topUpToday(ctx.dbHandle.db, at("20:00"));
+    const rows = await seedToday();
+    for (const p of CATALOG) {
+      const sold = rows.filter((r) => r.productId === p.id).reduce((a, r) => a + r.quantity, 0);
+      expect(await stockOf(p.id)).toBe(p.openingStock - sold);
+    }
+  });
+
+  it("never pushes stock below zero: an item that is not on the shelf is skipped", async () => {
+    const { topUpToday } = await import("../server/db/seed");
+    await api().post("/api/stock/count").send({ productId: "cooking-oil-2l", countedQty: 0 }).expect(200);
+    await api().post("/api/stock/count").send({ productId: "mealie-meal-10kg", countedQty: 1 }).expect(200);
+    const oilBefore = (await seedToday()).filter((r) => r.productId === "cooking-oil-2l").length;
+    expect(await topUpToday(ctx.dbHandle.db, at("20:00"))).toBeGreaterThan(0);
+    expect(await stockOf("cooking-oil-2l")).toBe(0);
+    expect(await stockOf("mealie-meal-10kg")).toBeGreaterThanOrEqual(0);
+    expect((await seedToday()).filter((r) => r.productId === "cooking-oil-2l")).toHaveLength(oilBefore);
+    const products = (await api().get("/api/products").expect(200)).body as { stockQty: number }[];
+    for (const p of products) expect(p.stockQty).toBeGreaterThanOrEqual(0);
+  });
+
+  it("never touches what a person recorded", async () => {
+    const { topUpToday } = await import("../server/db/seed");
+    await confirm([
+      { type: "sale", productId: "salt-1kg", quantity: 1, paymentMethod: "cash" },
+      { type: "expense", category: "transport", amountCents: 400, paymentMethod: "cash" },
+    ]).expect(201);
+    const mine = async () => {
+      const all = (await api().get("/api/export").expect(200)).body as { sales: { source: string }[]; expenses: { source: string }[] };
+      return { sales: all.sales.filter((r) => r.source !== "seed"), expenses: all.expenses.filter((r) => r.source !== "seed") };
+    };
+    const before = await mine();
+    expect(before.sales).toHaveLength(1);
+    const dashBefore = (await api().get("/api/dashboard").expect(200)).body.todayRevenueCents;
+    const added = await topUpToday(ctx.dbHandle.db, at("19:05"));
+    expect(await mine()).toEqual(before);
+    const seedAdded = (await seedToday()).filter((r) => harare(r.createdAt) >= "10:00:00").reduce((a, r) => a + r.totalCents, 0);
+    expect(added).toBeGreaterThan(0);
+    expect((await api().get("/api/dashboard").expect(200)).body.todayRevenueCents).toBe(dashBefore + seedAdded);
   });
 });

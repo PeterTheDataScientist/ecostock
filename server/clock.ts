@@ -25,3 +25,17 @@ export function addDays(date: string, days: number): string {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+
+/** Minutes after midnight for the given instant, in the shop's time zone. */
+export function shopMinute(instant: Date): number {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: SHOP_TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(instant);
+  const value = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  return value("hour") * 60 + value("minute");
+}
+
+/** The instant of a shop-local date and minute. Harare is UTC+2 all year, with no daylight saving. */
+export function shopInstant(date: string, minute: number): Date {
+  const hh = String(Math.floor(minute / 60)).padStart(2, "0");
+  const mm = String(minute % 60).padStart(2, "0");
+  return new Date(`${date}T${hh}:${mm}:00+02:00`);
+}

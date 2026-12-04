@@ -18,7 +18,7 @@ EcoStock is a phone app for small shop owners like Mai Tendai, who runs a tucksh
 - **Link:** https://ecostock-9hbu.onrender.com (works on a laptop and a phone).
 - **Team access code:** until we submit, the site may ask for a team access code. Use the team link that ends in `?code=...` (ask Peter); it signs the device in for 30 days. Give judges the same link. A wrong code just says it did not work, with no hint.
 - It is free hosting. Between 06:00 and 21:00 Harare time it is kept awake; outside those hours the first visit can take up to a minute.
-- The shop is **sample data** for one fictional shop, rebuilt every night. Anything you record is gone the next day, which is fine.
+- The shop is **sample data** for one fictional shop, rebuilt every night. It is "open" while you watch: sample customers are added hour by hour from 06:30 to 20:00 Harare time (a bread rush in the morning, a lunch bump, a busy evening), so **Sales today** grows through the day and stock goes down with it. Anything you record is added on top, and everything is gone the next day, which is fine.
 - **Reset demo data** (bottom of every page) restores the sample shop. On the live site it asks for the **team code**. Get it from Peter; it is never written in the repository or in any document.
 - There is no login on purpose, so judges can try it straight away. [DEMO_SCRIPT.md](DEMO_SCRIPT.md) (question 9) explains how sign-in would work in production.
 
@@ -75,7 +75,7 @@ Getting around: the blue sidebar on the left has the five main screens (Dashboar
 |---|---|
 | The CAIMEx calls: reading records, receipts, Shona and English explanations | Demo Partner Bank and every lending decision |
 | The business rules: predictions, supplier value, affordability, true cost of credit, the health profile | The three wholesalers and their prices |
-| The stock loan limit and one order per loan | Mai Tendai's shop and its history (sample data, rebuilt nightly) |
+| The stock loan limit and one order per loan | Mai Tendai's shop and its history (sample data, rebuilt nightly), and today's sample customers, added hour by hour |
 | Offline recording and sync | EcoCash history (sample receipts) |
 | Consent records, the data download, the safety checks | Supplier confirmation of deliveries (the trader marks them received) |
 | | Repayments and the help desk (buttons, no real money) |
