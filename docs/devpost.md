@@ -1,6 +1,6 @@
 # Devpost submission text (draft)
 
-Paste-ready answers for the Devpost project form. Update the demo link before submitting.
+Paste-ready answers for the Devpost project form. Live demo: https://ecostock-9hbu.onrender.com. Code: https://github.com/PeterTheDataScientist/ecostock
 
 ## Tagline
 
@@ -26,7 +26,7 @@ Smart Stock. Smarter Finance. Stronger Businesses. An AI business assistant for 
 
 ## How can judges try your project?
 
-Open the demo link (or run `npm install && npm run build && npm start` and open http://localhost:3001).
+Open https://ecostock-9hbu.onrender.com (or run `npm install && npm run build && npm start` and open http://localhost:3001).
 
 1. Record: tap the example "Ndatengesa mafuta mashanu, bread gumi neEcoCash", check the lines, press Confirm and save. Try a receipt photo too.
 2. Dashboard: today's sales and profit move, and the cash and EcoCash split updates.

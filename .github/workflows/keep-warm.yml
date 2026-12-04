@@ -16,7 +16,7 @@ jobs:
     steps:
       - name: Ping the live demo
         env:
-          DEMO_URL: ${{ vars.DEMO_URL || 'https://ecostock.onrender.com' }}
+          DEMO_URL: ${{ vars.DEMO_URL || 'https://ecostock-9hbu.onrender.com' }}
         run: |
           for i in 1 2 3; do
             curl -sf --max-time 90 "$DEMO_URL/api/health" && exit 0

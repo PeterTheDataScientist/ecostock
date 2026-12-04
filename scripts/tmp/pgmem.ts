@@ -1,0 +1,13 @@
+import { PGlite } from "@electric-sql/pglite";
+const mb = () => Math.round(process.memoryUsage().rss / 1e6);
+const opt = process.argv[2] ? { initialMemory: Number(process.argv[2]) * 1024 * 1024 } : {};
+console.log("start", mb(), JSON.stringify(opt));
+const db = new PGlite("memory://", opt);
+await db.waitReady;
+console.log("ready", mb());
+await db.exec("create table t(id serial primary key, x text); insert into t(x) select repeat('a', 100) from generate_series(1, 5000);");
+console.log("after insert", mb());
+if (global.gc) global.gc();
+await new Promise((r) => setTimeout(r, 1000));
+console.log("settled", mb());
+export {};
