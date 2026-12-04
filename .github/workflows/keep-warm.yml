@@ -1,11 +1,13 @@
 # Render's free plan sleeps after about 15 idle minutes, and the first visit
-# then waits for a cold start. During judging, ping the health check so the
-# demo answers straight away. Free on public repositories.
+# then waits for a cold start. Ping the health check during the day only
+# (06:00 to 20:59 Harare, which is 04:00 to 18:59 UTC), so judges never wait,
+# while staying well inside Render's 750 free instance hours a month.
+# Free on public repositories.
 name: Keep demo warm
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/10 4-18 * * *"
   workflow_dispatch:
 
 jobs:

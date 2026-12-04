@@ -156,7 +156,7 @@ No paid services are needed.
 1. **Database (optional, recommended):** create a free project at [neon.tech](https://neon.tech) and copy its connection string. Without it the app uses embedded PGlite, which resets when the server restarts.
 2. **App:** in [Render](https://render.com), choose **New > Blueprint** and pick this repository. `render.yaml` creates one free web service. When asked, paste your `CAIMEX_API_KEY` and, if you made one, the Neon `DATABASE_URL`.
 3. Render builds and starts the app and checks `/api/health`. Every push to `main` redeploys.
-4. Free Render services sleep after about 15 idle minutes. `.github/workflows/keep-warm.yml` pings the health check every 10 minutes so judges never wait for a cold start. Set the repository variable `DEMO_URL` if your service URL differs from `https://ecostock.onrender.com`.
+4. Free Render services sleep after about 15 idle minutes. `.github/workflows/keep-warm.yml` pings the health check every 10 minutes from 06:00 to 21:00 Harare time, so judges never wait for a cold start, while staying inside Render's 750 free hours a month. Set the repository variable `DEMO_URL` if your service URL differs from `https://ecostock.onrender.com`.
 
 ## Tests
 
