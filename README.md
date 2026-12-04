@@ -8,7 +8,9 @@ Built for the **Econet E-Novate Hackathon 2026** (SME category) by team **Tonkar
 
 > All shop data, supplier names, prices and lending decisions in this repository are **sample data for a demo**. The lender is fictional and no real money moves. EcoStock never lends.
 
-**Live demo:** https://ecostock-9hbu.onrender.com (free hosting; outside 06:00 to 21:00 Harare time the first visit can take up to a minute to wake the server).
+**Live demo:** https://ecostock-9hbu.onrender.com (free hosting; outside 06:00 to 21:00 Harare time the first visit can take up to a minute to wake the server). Press **Open the demo shop**, then **Sign in**: the demo account (number **0771 234 567**, PIN **2468**) is filled in for you.
+
+![Landing page](docs/screenshots/0-landing.png)
 
 ![Dashboard](docs/screenshots/1-dashboard.png)
 
@@ -56,9 +58,9 @@ Also included:
 |---|---|---|
 | ![Stock](docs/screenshots/4-stock-prediction.png) | ![Performance](docs/screenshots/6-performance.png) | ![Offline](docs/screenshots/11-offline.png) |
 
-| On a phone: Record | On a phone: the More sheet |
-|---|---|
-| ![Record on a phone](docs/screenshots/13-mobile-record.png) | ![More sheet on a phone](docs/screenshots/14-mobile-more.png) |
+| On a phone: the landing page | On a phone: sign in | On a phone: Record | On a phone: the More sheet |
+|---|---|---|---|
+| ![Landing page on a phone](docs/screenshots/m-0-landing.png) | ![Sign in on a phone](docs/screenshots/m-0-sign-in.png) | ![Record on a phone](docs/screenshots/13-mobile-record.png) | ![More sheet on a phone](docs/screenshots/14-mobile-more.png) |
 
 ## How CAIMEx is used
 
@@ -113,7 +115,7 @@ Typical times: 2 to 4 seconds to read a message (up to 7.6 for the long whole-da
 - **Consent first and recorded**: every consent change is a new row, visible on My data, and nothing is shared without it.
 - **Your data is yours**: one tap downloads everything. Spreadsheet formulas in exports are neutralised (CSV injection).
 - **Secrets stay out of code**: the CAIMEx key lives in environment settings, is never logged and never reaches the browser.
-- **No login in the demo, on purpose; accounts in production**: the demo has no accounts so judges can try it instantly, and it holds only sample data for one fictional shop. Only the team can reset it (`DEMO_RESET_CODE`), and until we submit, a temporary team access code (`DEMO_ACCESS_CODE`) keeps the whole site to the team and the people we invite; it is a gate, not a user account. In production each trader signs in with her phone number and a one-time SMS code (never an EcoCash PIN), every record belongs to one shop and only that shop sees it, and the partner bank sees only the Business Health Profile the trader consented to share (and, for a loan it made, that application and its repayments), which she can withdraw on My data.
+- **Real sign in that is never a barrier**: the demo has one account, the sample trader's, with the phone number **0771 234 567** and PIN **2468** filled in and shown on the sign-in screen (it is a sample shop, so the PIN is not a secret), so a judge signs in with one tap. Sign in is still real: the PIN is checked against a scrypt hash in constant time; a good sign in sets an HttpOnly, SameSite=Lax session cookie (Secure in production) that lasts 12 hours and is a stateless token signed with HMAC-SHA256 using `SESSION_SECRET`; ten wrong PINs from one device then mean one more try every ten seconds, a brake on guessing but never a long lock-out; and every API route except `/api/health` and `/api/auth/*` answers 401 without a session, which sends the app back to sign in. Records saved offline, or while signed out, stay in the phone's outbox until the trader signs in again, then send once (each batch keeps its id). Only the team can reset the demo (`DEMO_RESET_CODE`), and until we submit, a temporary team access code (`DEMO_ACCESS_CODE`) keeps the whole site to the team and the people we invite. In production each trader would sign in with her own phone number and a one-time SMS code (never an EcoCash PIN), and each shop sees only its own data. Every record belongs to one shop, and the partner bank sees only the Business Health Profile the trader consented to share (and, for a loan it made, that application and its repayments), which she can withdraw on My data.
 
 ## Architecture
 
@@ -182,6 +184,7 @@ Demo data is seeded on first start and can be restored any time with **Reset dem
 | `DEMO_ACCESS_CODE` | empty | Temporary team access code for the whole site. When set, every page and API route except `GET /api/health` shows an "Enter team access code" screen; the right code sets an httpOnly, SameSite=Lax cookie for 30 days, and a link ending in `?code=...` works too, so the team can share one link. A wrong code gets a friendly message and no hint (five wrong tries per device, then a pause). Empty: the site is fully open, as in local runs, tests and after we submit. |
 | `DEMO_RESET_CODE` | empty | Team code for **Reset demo data** on a public demo. When set, the button asks for it and the API answers 403 "Only the EcoStock team can reset the demo." to a missing or wrong code (five wrong tries per device, then a pause). Empty: anyone can reset, as in local runs and tests. The nightly refresh never needs it. |
 | `DEMO_DAILY_REFRESH` | `true` | Keep the sample shop live: rebuild it once a new day starts, so a long-running demo always has fresh history, and add today's sample sales hour by hour from opening (06:30 Harare) to the current time, closing at 20:00. Each hour is added once under a fixed id, stock goes down to match (never below zero), and nothing a person recorded is touched. Set to `false` for real use. |
+| `SESSION_SECRET` | random per run | Signs the 12-hour sign-in cookie. Set a long random value in production (`render.yaml` asks Render to generate one), so sessions survive a restart. Unset, the server makes a random one at start and logs a warning; everyone then signs in again after a restart, which takes one tap. |
 | `PORT` | `3001` | HTTP port. |
 
 ### Deploy for free (Render + Neon)
@@ -189,25 +192,25 @@ Demo data is seeded on first start and can be restored any time with **Reset dem
 No paid services are needed.
 
 1. **Database (optional, recommended):** create a free project at [neon.tech](https://neon.tech) and copy its connection string. Without it the app uses embedded PGlite, which resets when the server restarts.
-2. **App:** in [Render](https://render.com), choose **New > Blueprint** and pick this repository. `render.yaml` creates one free web service. When asked, paste your `CAIMEX_API_KEY`, optionally a temporary `DEMO_ACCESS_CODE` (remove it when the site should be public), a team `DEMO_RESET_CODE` (so visitors cannot reset the shop in the middle of a demo) and, if you made one, the Neon `DATABASE_URL`.
+2. **App:** in [Render](https://render.com), choose **New > Blueprint** and pick this repository. `render.yaml` creates one free web service and generates a `SESSION_SECRET` (on a service created earlier, add `SESSION_SECRET` by hand: any long random string). When asked, paste your `CAIMEX_API_KEY`, optionally a temporary `DEMO_ACCESS_CODE` (remove it when the site should be public), a team `DEMO_RESET_CODE` (so visitors cannot reset the shop in the middle of a demo) and, if you made one, the Neon `DATABASE_URL`.
 3. Render builds and starts the app and checks `/api/health`. Every push to `main` redeploys.
 4. Free Render services sleep after about 15 idle minutes. `.github/workflows/keep-warm.yml` pings the health check every 10 minutes from 06:00 to 21:00 Harare time, so judges never wait for a cold start, while staying inside Render's 750 free hours a month. Set the repository variable `DEMO_URL` if your service URL differs from `https://ecostock-9hbu.onrender.com`.
 
 ## Tests
 
 ```bash
-npm test            # 215 unit, API integration and recorded CAIMEx reply tests
+npm test            # 250 unit, API integration and recorded CAIMEx reply tests
 npm run typecheck
 python scripts/e2e_smoke.py http://localhost:3001   # browser test (needs the app running)
 ```
 
-The API tests use an in-memory database and a fake CAIMEx, and cover: CAIMEx output validation, hallucinated products, outages and missing keys, moderation blocks, voice and receipt paths, stock never below zero, idempotent and offline-safe confirms, weighted cost, returns and refunds, stock counts, supplier reliability, deliveries with shortfalls, budgets, profit, the health profile with and without EcoCash, consent, the full financing journey (terms, simulated decision, accept, reminders, repayment, help, no stacking), invented amounts in explanations, CSV injection, rate limiting and daily demo refresh. Real CAIMEx replies recorded by the live check (`tests/fixtures/caimex/`) are replayed offline through the same validation, including two real replies the guard rail must keep rejecting. The browser test drives all seven priorities plus learning, privacy, and recording offline then syncing; it passes with no key (as in CI) and with a live CAIMEx key. GitHub Actions runs everything on every push.
+The API tests use an in-memory database and a fake CAIMEx, and cover: CAIMEx output validation, hallucinated products, outages and missing keys, moderation blocks, voice and receipt paths, stock never below zero, idempotent and offline-safe confirms, weighted cost, returns and refunds, stock counts, supplier reliability, deliveries with shortfalls, budgets, profit, the health profile with and without EcoCash, consent, the full financing journey (terms, simulated decision, accept, reminders, repayment, help, no stacking), invented amounts in explanations, CSV injection, rate limiting, sign in (good and wrong PINs, the PIN limit, forged and expired sessions, sign out, 401 on every protected route, the outbox keeping records until the trader signs in again), the daily demo refresh and the hourly sample trading day (idempotent per hour, nothing after the current time or after closing, stock never below zero, records people made left alone). Real CAIMEx replies recorded by the live check (`tests/fixtures/caimex/`) are replayed offline through the same validation, including two real replies the guard rail must keep rejecting. The browser test starts at the landing page, signs in with one tap and drives all seven priorities plus learning, privacy, recording offline then syncing, and signing out, on a desktop and on a phone; it passes with no key (as in CI) and with a live CAIMEx key. GitHub Actions runs everything on every push.
 
 ## For judges: try it in three minutes
 
 (For the team: the expo script with answers to the hardest judge questions is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md), and a plain-words tour for Phillimon and Vimbai is in [docs/TEAM_GUIDE.md](docs/TEAM_GUIDE.md).)
 
-Open https://ecostock-9hbu.onrender.com (if it asks for a team access code, use the link we sent you, which ends in `?code=`). Use the blue sidebar (on a phone, the bottom bar; Profit, Partner view, Learn and My data are under **More**). Extra detail sits behind blue links such as **More details** and **Why?**. The whole story, from a sale to a bank-paid stock order, takes about three minutes:
+Open https://ecostock-9hbu.onrender.com (if it asks for a team access code, use the link we sent you, which ends in `?code=`). On the landing page press **Open the demo shop**, then **Sign in**: the demo number **0771 234 567** and PIN **2468** are already filled in. Use the blue sidebar (on a phone, the bottom bar; Profit, Partner view, Learn and My data are under **More**). Extra detail sits behind blue links such as **More details** and **Why?**. The whole story, from a sale to a bank-paid stock order, takes about three minutes:
 
 1. **Record**: tap the example "Ndatengesa mafuta mashanu, bread gumi neEcoCash", check the lines (note "Safety check: EcoStock"), **Confirm and save**. Try "Ndatenga shuga 20 pa $2.25 each kubva kuMutapa, transport $4" too, or **Scan a receipt** under **Other ways to record**. (Voice notes need a CAIMEx tier with speech to text; see How CAIMEx is used.)
 2. **Dashboard**: today's sales and profit move, and the payment split shows EcoCash.
@@ -220,9 +223,14 @@ Open https://ecostock-9hbu.onrender.com (if it asks for a team access code, use 
 
 ## API
 
+Every route except `/api/health` and `/api/auth/*` needs the sign-in session and answers 401 `{ signInRequired: true }` without it.
+
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/health` | Database type, CAIMEx status (including `voiceAvailable`), prompt version |
+| GET | `/api/health` | Database type, CAIMEx status (including `voiceAvailable`), prompt version. Open without signing in |
+| POST | `/api/auth/login` | `{ phone, pin }`: sign in to the demo shop and set the 12-hour session cookie. 401 for a wrong PIN, 429 after ten wrong PINs from one device |
+| POST | `/api/auth/logout` | Sign out (clears the cookie) |
+| GET | `/api/auth/me` | `{ signedIn: true, account }` or `{ signedIn: false }` |
 | GET | `/api/dashboard` | Dashboard figures, predictions, alerts, recent activity, loan reminders |
 | POST | `/api/records/parse` | `{ text }` to draft records (nothing saved) |
 | POST | `/api/voice/transcribe` | `{ audioBase64, mimeType }` to transcribe and draft |

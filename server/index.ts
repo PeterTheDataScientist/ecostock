@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createApp } from "./app";
+import { sessionSecretFromEnv } from "./auth";
 import { caimexFromEnv } from "./caimex";
 import { createDb } from "./db/client";
 import { isEmpty, refreshIfStale, resetAndSeed, topUpToday } from "./db/seed";
@@ -54,6 +55,8 @@ const app = createApp({
   resetCode: process.env.DEMO_RESET_CODE?.trim() || undefined,
   // Temporary: set DEMO_ACCESS_CODE to keep the whole site to the team and invited judges. Unset, it is fully open.
   accessCode: process.env.DEMO_ACCESS_CODE?.trim() || undefined,
+  // Sign in for the demo shop. Set SESSION_SECRET in production so sessions survive a restart.
+  auth: { secret: sessionSecretFromEnv(), secureCookies: process.env.NODE_ENV === "production" },
 });
 const port = Number(process.env.PORT ?? 3001);
 

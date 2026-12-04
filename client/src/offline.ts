@@ -9,6 +9,8 @@
  *    when the connection returns. Each queued batch keeps its batchId, and the
  *    server treats a repeated batchId as already recorded, so a retry can
  *    never record a sale twice (idempotent sync).
+ *  - If the session has ended (401), records are kept in the outbox too, and
+ *    sent once the trader signs in again.
  */
 import { parseRecordsText, type RecordEntry } from "../../shared/records";
 import { ApiError, api, type ConfirmResult, type Draft, type DraftLine, type Product } from "./api";
@@ -107,7 +109,9 @@ export async function readRecords(text: string): Promise<Draft> {
   }
 }
 
-export type SaveOutcome = { status: "saved"; result: ConfirmResult } | { status: "queued" };
+export type SaveOutcome = { status: "saved"; result: ConfirmResult } | { status: "queued"; reason: "offline" | "signed-out" };
+
+const isSignedOut = (e: unknown) => e instanceof ApiError && e.status === 401;
 
 /** Save confirmed records, or keep them in the outbox when there is no connection. */
 export async function saveRecords(batch: Omit<QueuedBatch, "savedAt">): Promise<SaveOutcome> {
@@ -115,9 +119,9 @@ export async function saveRecords(batch: Omit<QueuedBatch, "savedAt">): Promise<
     if (!navigator.onLine) throw new ApiError("offline", 0);
     return { status: "saved", result: await api.confirmRecords(batch) };
   } catch (e) {
-    if (e instanceof ApiError && e.status === 0) {
+    if ((e instanceof ApiError && e.status === 0) || isSignedOut(e)) {
       write(QUEUE_KEY, [...queued(), { ...batch, source: batch.source === "manual" ? "manual" : "offline", savedAt: new Date().toISOString() }]);
-      return { status: "queued" };
+      return { status: "queued", reason: isSignedOut(e) ? "signed-out" : "offline" };
     }
     throw e;
   }
@@ -125,12 +129,17 @@ export async function saveRecords(batch: Omit<QueuedBatch, "savedAt">): Promise<
 
 let syncing = false;
 
-/** Send queued batches in order. Stops at the first network failure; parks rejected batches for review. */
-export async function syncOutbox(): Promise<{ sent: number; failed: number }> {
+/**
+ * Send queued batches in order. Stops at the first network failure, or when the
+ * session has ended (401): those batches stay queued until the trader signs in
+ * again. Parks batches the server rejects for review.
+ */
+export async function syncOutbox(): Promise<{ sent: number; failed: number; signedOut?: boolean }> {
   if (syncing || !navigator.onLine) return { sent: 0, failed: 0 };
   syncing = true;
   let sent = 0;
   let rejected = 0;
+  let signedOut = false;
   try {
     for (const batch of queued()) {
       try {
@@ -138,6 +147,10 @@ export async function syncOutbox(): Promise<{ sent: number; failed: number }> {
         sent += 1;
       } catch (e) {
         if (e instanceof ApiError && e.status === 0) break;
+        if (isSignedOut(e)) {
+          signedOut = true;
+          break;
+        }
         // Rejected by the server (for example, not enough stock any more): keep it for the trader to see.
         write(FAILED_KEY, [...failed(), { ...batch, error: (e as Error).message }]);
         rejected += 1;
@@ -147,7 +160,7 @@ export async function syncOutbox(): Promise<{ sent: number; failed: number }> {
   } finally {
     syncing = false;
   }
-  return { sent, failed: rejected };
+  return signedOut ? { sent, failed: rejected, signedOut } : { sent, failed: rejected };
 }
 
 export function startAutoSync(onSynced: (r: { sent: number; failed: number }) => void) {

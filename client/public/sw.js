@@ -4,7 +4,7 @@
  * (fresh when online, cached when offline); hashed assets are cache-first.
  * API calls are never cached here: offline records go to the outbox in the app.
  */
-const CACHE = "ecostock-shell-v3";
+const CACHE = "ecostock-shell-v4";
 const SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png"];
 
 self.addEventListener("install", (event) => {

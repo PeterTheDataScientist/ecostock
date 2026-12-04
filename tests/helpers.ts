@@ -1,4 +1,6 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { createApp } from "../server/app";
+import { DEMO_ACCOUNT, SESSION_COOKIE, signSession } from "../server/auth";
 import { CaimexError, type ChatOptions, type LlmClient } from "../server/caimex";
 import { createDb } from "../server/db/client";
 import { resetAndSeed } from "../server/db/seed";
@@ -45,9 +47,27 @@ export class FakeLlm implements LlmClient {
 /** Friday 4 December 2026, 10:00 in Harare. */
 export const FIXED_NOW = new Date("2026-12-04T08:00:00Z");
 
+/** The session secret for tests (production reads SESSION_SECRET). */
+export const TEST_AUTH = { secret: "test-session-secret" };
+
+/** A valid session cookie for the demo account, as a successful sign in would set. */
+export const sessionCookie = (secret = TEST_AUTH.secret) => `${SESSION_COOKIE}=${signSession(secret, DEMO_ACCOUNT.id, Date.now())}`;
+
+/**
+ * Most tests are about the shop, not sign in: this sends every request as the
+ * signed-in demo trader. Sign in itself is tested against the bare app.
+ */
+export function signedIn(app: (req: IncomingMessage, res: ServerResponse) => void) {
+  const cookie = sessionCookie();
+  return (req: IncomingMessage, res: ServerResponse) => {
+    req.headers.cookie = [req.headers.cookie, cookie].filter(Boolean).join("; ");
+    app(req, res);
+  };
+}
+
 export async function makeTestApp(llm: LlmClient = new FakeLlm()) {
   const dbHandle = await createDb({ dataDir: "memory://" });
   await resetAndSeed(dbHandle.db, FIXED_NOW);
-  const app = createApp({ dbHandle, llm, clock: () => FIXED_NOW, aiRateLimit: { capacity: 1000, refillPerMinute: 1000 } });
-  return { app, dbHandle, llm };
+  const bare = createApp({ dbHandle, llm, clock: () => FIXED_NOW, aiRateLimit: { capacity: 1000, refillPerMinute: 1000 }, auth: TEST_AUTH });
+  return { app: signedIn(bare), bare, dbHandle, llm };
 }

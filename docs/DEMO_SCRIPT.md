@@ -7,9 +7,10 @@ The three-minute story of Mai Tendai, for the Econet E-Novate Hackathon 2026 exp
 ## Before every demo (two minutes)
 
 1. Open the site on the demo laptop **and** on a phone at least two minutes early, using the **team link** (it ends in `?code=...`). While `DEMO_ACCESS_CODE` is set, the site asks for the team access code; the link fills it in and the device then stays signed in for 30 days. Give judges the same link (or a QR code of it). Outside 06:00 to 21:00 Harare time the free server sleeps, and the first visit can take up to a minute to wake it.
-2. Press **Reset demo data** (bottom of any page), confirm, and type the **team code** when asked. Visitors cannot reset the shop without it. The code is never written in the repository; ask Peter.
-3. Check the badge at the top right says **CAIMEx connected**. If it says "CAIMEx not connected", the demo still works on the offline reader; use the fallback lines below.
-4. Leave the laptop on the **Dashboard**.
+2. The link opens the landing page. Press **Open the demo shop**, then **Sign in**: the demo number **0771 234 567** and PIN **2468** are filled in, so it is one tap. A device stays signed in for 12 hours; after that, or after a server restart, it asks again, still one tap. Records saved on the phone in the meantime wait in its outbox and send after signing in.
+3. Press **Reset demo data** (bottom of any page), confirm, and type the **team code** when asked. Visitors cannot reset the shop without it. The code is never written in the repository; ask Peter.
+4. Check the badge at the top right says **CAIMEx connected**. If it says "CAIMEx not connected", the demo still works on the offline reader; use the fallback lines below.
+5. Leave the laptop on the **Dashboard**. If a judge wants to start from the beginning, the landing page is at the bare address, and **Sign out** is at the bottom of the sidebar (on a phone, under **More**).
 
 Dollar amounts change a little from day to day, because the sample shop is rebuilt every night, and through the day, because sample customers are added every hour from 06:30 to 20:00 Harare time. Read the figures off the screen; never quote them from memory.
 
@@ -120,9 +121,9 @@ The app installs to the phone's home screen and opens with no connection. Record
 - **MarketForce** ran RejaReja, a B2B marketplace with buy-now-pay-later stock financing, and wound it down in 2024; earlier reporting described repayment difficulties among its shopkeepers. The lesson we took: lending on thin data from your own balance sheet is risky. EcoStock checks affordability first, labels its evidence, and leaves the lending to a bank.
 - **EcoCash Plus**, launched in July 2025, is an EcoCash wallet for SMEs that lets them order stock from big companies and builds a financial trail for future credit. EcoStock is complementary: it records the whole business, including cash sales and costs, predicts what to order, and turns all of that into the evidence a bank needs. Stock-loan payments and repayments would flow through EcoCash, so EcoStock brings more traffic to EcoCash Plus, not less.
 
-### 9. Why is there no login?
+### 9. How does sign in work? Why is the PIN on the screen?
 
-The demo has no accounts on purpose, so judges can try it instantly, and it holds only sample data for one fictional shop. The code screen you may have seen is a temporary gate for the whole demo until we submit, not a user account. In production each trader signs in with her phone number and a one-time SMS code (never an EcoCash PIN). Every record belongs to one shop, and only that shop sees it. The partner bank sees only the Business Health Profile the trader consented to share (and, for a loan it made, that application and its repayments, as the Partner view shows), and she can withdraw that consent on My data.
+The demo has one account, the sample trader's: number **0771 234 567**, PIN **2468**. They are filled in and printed on the sign-in screen on purpose, because it is a sample shop and judges should never be locked out. The sign in itself is real: the server keeps only a scrypt hash of the PIN, a good sign in gives a signed session cookie that lasts 12 hours, wrong PINs from one device are slowed down, and every part of the API refuses a visitor who has not signed in. The team access code screen you may have seen is a separate, temporary gate for the whole demo until we submit. In production each trader would sign in with her own phone number and a one-time SMS code (never an EcoCash PIN), and each shop sees only its own data. The partner bank sees only the Business Health Profile the trader consented to share (and, for a loan it made, that application and its repayments, as the Partner view shows), and she can withdraw that consent on My data.
 
 ## Sources for the competitor answers
 

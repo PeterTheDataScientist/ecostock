@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { VOICE_NOT_ON_PLAN } from "../server/ai";
 import { createApp } from "../server/app";
 import * as repo from "../server/repo";
-import { FakeLlm, FIXED_NOW, makeTestApp } from "./helpers";
+import { FakeLlm, FIXED_NOW, makeTestApp, signedIn, TEST_AUTH } from "./helpers";
 
 let ctx: Awaited<ReturnType<typeof makeTestApp>>;
 let llm: FakeLlm;
@@ -392,6 +392,24 @@ describe("Business Health Profile and responsible financing (simulated)", () => 
     expect(llm.calls).toHaveLength(1);
   });
 
+  it("still answers with the CAIMEx wording when the demo was reset while CAIMEx was replying", async () => {
+    const wording = "This is a simulation. The weekly repayments fit your cash flow, and the partner bank decides.";
+    let release!: () => void;
+    const replied = new Promise<void>((r) => (release = r));
+    llm.reply = async () => {
+      await replied;
+      return { explanation: wording };
+    };
+    const { body } = await assess({}).expect(200);
+    const pending = api().post(`/api/financing/${body.id}/explain`).send({}).then((r) => r);
+    await new Promise((r) => setTimeout(r, 50));
+    await request(ctx.app).post("/api/demo/reset").expect(200);
+    release();
+    const res = await pending;
+    expect(res.status).toBe(200);
+    expect(res.body.explanation).toEqual({ text: wording, source: "caimex" });
+  });
+
   it("discards a CAIMEx explanation that invents an amount", async () => {
     llm.reply = { explanation: "Great news, you are approved for $5000!" };
     const { body } = await assess({}).expect(200);
@@ -523,7 +541,7 @@ describe("privacy, education and export", () => {
 
 describe("protection of the public demo", () => {
   it("rate-limits AI calls per visitor", async () => {
-    const limited = createApp({ dbHandle: ctx.dbHandle, llm, clock: () => FIXED_NOW, aiRateLimit: { capacity: 2, refillPerMinute: 0 } });
+    const limited = signedIn(createApp({ dbHandle: ctx.dbHandle, llm, clock: () => FIXED_NOW, aiRateLimit: { capacity: 2, refillPerMinute: 0 }, auth: TEST_AUTH }));
     llm.configured = false;
     await request(limited).post("/api/records/parse").send({ text: "bread 1" }).expect(200);
     await request(limited).post("/api/records/parse").send({ text: "bread 1" }).expect(200);
@@ -761,7 +779,7 @@ describe("Partner view (simulated, one sample shop)", () => {
 
 describe("team-only demo reset (DEMO_RESET_CODE)", () => {
   const latestSource = async () => ((await api().get("/api/records?limit=1").expect(200)).body as { source: string }[])[0]!.source;
-  const guarded = () => createApp({ dbHandle: ctx.dbHandle, llm, clock: () => FIXED_NOW, resetCode: "tonkar-4821" });
+  const guarded = () => signedIn(createApp({ dbHandle: ctx.dbHandle, llm, clock: () => FIXED_NOW, resetCode: "tonkar-4821", auth: TEST_AUTH }));
 
   it("resets as before when no code is set, as in local runs and tests", async () => {
     expect((await api().get("/api/health").expect(200)).body.demo).toMatchObject({ resetNeedsCode: false });

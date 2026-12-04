@@ -231,6 +231,17 @@ export interface Consents {
   history: { id: number; scope: string; granted: boolean; createdAt: string }[];
 }
 
+/** The signed-in account (the demo has one: the sample trader). */
+export interface Account {
+  id: string;
+  name: string;
+  shop: string;
+  phone: string;
+}
+
+/** Fired when the server says the session is missing or has expired. The app goes back to sign in. */
+export const SIGNED_OUT_EVENT = "ecostock-signed-out";
+
 export class ApiError extends Error {
   constructor(message: string, public readonly status: number) {
     super(message);
@@ -247,6 +258,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const data = await res.json().catch(() => ({}));
   // The team access cookie is missing or expired: reload, and the server shows the code screen.
   if (res.status === 401 && (data as { accessRequired?: boolean }).accessRequired) window.location.reload();
+  // No session (never signed in, signed out, or 12 hours passed): back to sign in. Nothing is lost.
+  if (res.status === 401 && (data as { signInRequired?: boolean }).signInRequired) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
   if (!res.ok) {
     const issues = (data as { issues?: { message: string }[] }).issues;
     const message = (data as { error?: string }).error ?? issues?.map((i) => i.message).join(". ");
@@ -259,6 +272,9 @@ const post = <T>(path: string, body: unknown = {}) => request<T>(path, { method:
 
 export const api = {
   health: () => request<Health>("/api/health"),
+  me: () => request<{ signedIn: true; account: Account } | { signedIn: false }>("/api/auth/me"),
+  login: (phone: string, pin: string) => post<{ signedIn: true; account: Account }>("/api/auth/login", { phone, pin }),
+  logout: () => post<{ signedIn: false }>("/api/auth/logout"),
   dashboard: () => request<Dashboard>("/api/dashboard"),
   products: () => request<Product[]>("/api/products"),
   forecast: () => request<ProductForecast[]>("/api/forecast"),

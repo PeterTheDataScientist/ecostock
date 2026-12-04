@@ -17,6 +17,9 @@ services:
         value: caimex/auto
       - key: DEMO_DAILY_REFRESH
         value: "true"
+      # Signs the 12-hour sign-in cookie. Render generates a random value; it is never in the repository.
+      - key: SESSION_SECRET
+        generateValue: true
       # Paste your own CAIMEx key in Render (never commit it).
       - key: CAIMEX_API_KEY
         sync: false

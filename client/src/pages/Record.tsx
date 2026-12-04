@@ -163,7 +163,11 @@ export function RecordPage() {
     try {
       const out = await saveRecords({ batchId: crypto.randomUUID(), rawText: text.slice(0, 500), source: draft?.source ?? "manual", entries });
       if (out.status === "queued") {
-        setDone("Saved on this phone. It will be sent automatically when you are back online.");
+        setDone(
+          out.reason === "signed-out"
+            ? "Saved on this phone. Sign in again and it will be sent automatically."
+            : "Saved on this phone. It will be sent automatically when you are back online.",
+        );
       } else {
         const c = out.result.counts;
         const parts = [c.sales && `${c.sales} sale${c.sales > 1 ? "s" : ""}`, c.purchases && `${c.purchases} purchase${c.purchases > 1 ? "s" : ""}`, c.expenses && `${c.expenses} expense${c.expenses > 1 ? "s" : ""}`, c.adjustments && `${c.adjustments} stock change${c.adjustments > 1 ? "s" : ""}`].filter(Boolean);

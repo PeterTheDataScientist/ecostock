@@ -16,15 +16,16 @@ EcoStock is a phone app for small shop owners like Mai Tendai, who runs a tucksh
 ## The live app
 
 - **Link:** https://ecostock-9hbu.onrender.com (works on a laptop and a phone).
+- **Landing page and sign in:** the link opens a landing page. Press **Open the demo shop**, then **Sign in**. The demo account is filled in for you: number **0771 234 567**, PIN **2468**. It is shown on the screen on purpose (a sample shop, not a secret), so a judge signs in with one tap. A device stays signed in for 12 hours, then asks again. **Sign out** is at the bottom of the sidebar, and on a phone under **More**.
 - **Team access code:** until we submit, the site may ask for a team access code. Use the team link that ends in `?code=...` (ask Peter); it signs the device in for 30 days. Give judges the same link. A wrong code just says it did not work, with no hint.
 - It is free hosting. Between 06:00 and 21:00 Harare time it is kept awake; outside those hours the first visit can take up to a minute.
 - The shop is **sample data** for one fictional shop, rebuilt every night. It is "open" while you watch: sample customers are added hour by hour from 06:30 to 20:00 Harare time (a bread rush in the morning, a lunch bump, a busy evening), so **Sales today** grows through the day and stock goes down with it. Anything you record is added on top, and everything is gone the next day, which is fine.
 - **Reset demo data** (bottom of every page) restores the sample shop. On the live site it asks for the **team code**. Get it from Peter; it is never written in the repository or in any document.
-- There is no login on purpose, so judges can try it straight away. [DEMO_SCRIPT.md](DEMO_SCRIPT.md) (question 9) explains how sign-in would work in production.
+- Sign in is real but never a barrier. In production each trader would sign in with her own phone number and a one-time SMS code (never an EcoCash PIN), and each shop sees only its own data. [DEMO_SCRIPT.md](DEMO_SCRIPT.md) (question 9) has the full answer for judges.
 
 ## A 10-minute tour of every screen
 
-Do this once on your own before the expo. Start by pressing **Reset demo data**.
+Do this once on your own before the expo. Start on the landing page, press **Open the demo shop** and **Sign in** (one tap), then press **Reset demo data**.
 
 Getting around: the blue sidebar on the left has the five main screens (Dashboard, Record, Stock, Suppliers, Financing), with Profit, Partner view, Learn and My data under **More**. On a phone the sidebar becomes a bottom bar, and **More** opens the rest. Extra detail on each screen sits behind blue links such as **More details**, **Why?** and **What the score is made of**.
 
@@ -56,14 +57,14 @@ Getting around: the blue sidebar on the left has the five main screens (Dashboar
 
 ## What was tested, and how
 
-- **215 automated tests** run on every change (`npm test`): the business rules (stock predictions, supplier value, budgets, profit, the health profile, affordability, the true cost of credit, the stock loan limit), every API endpoint, the team access and reset codes, and real CAIMEx replies replayed offline.
+- **250 automated tests** run on every change (`npm test`): the business rules (stock predictions, supplier value, budgets, profit, the health profile, affordability, the true cost of credit, the stock loan limit), every API endpoint, sign in and sign out, the team access and reset codes, the hourly sample trading day, and real CAIMEx replies replayed offline.
 - **Live CAIMEx tests** (`scripts/caimex_live_check.ts`) on 4 December 2026:
   - 15 realistic messages in Shona, English and mixed: all 15 read correctly in each of four runs, and the injection attempt added nothing;
   - the receipt photo was read correctly;
   - the English and Shona financing explanations passed our checks after one prompt fix;
   - explaining "margin" in Shona worked;
   - moderation and speech to text are not available on our free CAIMEx tier.
-- **A browser test** (`scripts/e2e_smoke.py`) clicks through every screen like a trader. It records, orders with her own money, finances an order and has the bank pay the supplier, checks the Partner view, goes offline and syncs. It passes with and without a CAIMEx key, and with the team access code and reset code switched on.
+- **A browser test** (`scripts/e2e_smoke.py`) starts at the landing page, signs in with one tap, and clicks through every screen like a trader, on a laptop and on a phone. It records, orders with her own money, finances an order and has the bank pay the supplier, checks the Partner view, goes offline and syncs. It passes with and without a CAIMEx key, and with the team access code and reset code switched on.
 - **GitHub Actions** runs the tests and the browser test on every push.
 - **The demo path was walked in a real browser with the live CAIMEx:**
   - reading a record took about 3 seconds;
@@ -86,7 +87,7 @@ Getting around: the blue sidebar on the left has the five main screens (Dashboar
 - **"Your order" on Suppliers does not subtract an order that is on its way** until it is marked received. In a demo, mark the order received before going back to Suppliers.
 - **The stock loan needs something in "What to reorder".** If you order everything with your own money first, there is nothing left to finance. Reset before each demo.
 - **The Shona wording was checked by script only.** You are the Shona speakers: please read the Shona explanations on Financing and Learn, and tell Peter about any wording that sounds wrong.
-- One sample shop, no login, sample prices, and a free server that can be slow to wake.
+- One sample shop with one demo account, sample prices, and a free server that can be slow to wake. If the server restarts, everyone is asked to sign in again (one tap).
 
 ## At the expo: what each of us does
 
@@ -121,3 +122,5 @@ Official judging criteria wording (copy from the organisers): __________________
 - **The site will not load:** wait a minute (it may be waking up), switch to the phone hotspot, or show the screenshots.
 - **Reset says "Only the EcoStock team can reset the demo.":** the code was mistyped. After five wrong tries the device has to wait about two minutes per extra try.
 - **Someone else's records are on screen:** press **Reset demo data**.
+- **It asks you to sign in again:** 12 hours have passed or the server restarted. Press **Sign in**; the demo number and PIN are still filled in, and anything saved on the phone meanwhile sends by itself.
+- **"That phone number and PIN do not match":** someone changed the filled-in values. The demo number and PIN are printed just below the button.

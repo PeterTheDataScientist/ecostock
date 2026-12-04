@@ -7,7 +7,7 @@ import { ACCESS_COOKIE, ACCESS_TOO_MANY, ACCESS_WRONG } from "../server/access";
 import { createApp } from "../server/app";
 import { createDb, type DbHandle } from "../server/db/client";
 import { resetAndSeed } from "../server/db/seed";
-import { FakeLlm, FIXED_NOW } from "./helpers";
+import { FakeLlm, FIXED_NOW, signedIn, TEST_AUTH } from "./helpers";
 
 const CODE = "kanjiva-2026";
 let dbHandle: DbHandle;
@@ -24,8 +24,10 @@ afterAll(async () => {
   await dbHandle.close();
 });
 
-const build = (extra: Parameters<typeof createApp>[0] extends infer D ? Partial<D> : never = {}) =>
-  createApp({ dbHandle, llm, clock: () => FIXED_NOW, staticDir, aiRateLimit: { capacity: 1000, refillPerMinute: 1000 }, ...extra });
+const bareApp = (extra: Partial<Parameters<typeof createApp>[0]> = {}) =>
+  createApp({ dbHandle, llm, clock: () => FIXED_NOW, staticDir, aiRateLimit: { capacity: 1000, refillPerMinute: 1000 }, auth: TEST_AUTH, ...extra });
+// Signed in to the demo shop, so these tests are only about the team access code.
+const build = (extra: Partial<Parameters<typeof createApp>[0]> = {}) => signedIn(bareApp(extra));
 const page = (app: ReturnType<typeof build>, url: string) => request(app).get(url).set("Accept", "text/html,application/xhtml+xml");
 const cookieFrom = (res: request.Response) => ([] as string[]).concat(res.headers["set-cookie"] ?? []).find((c) => c.startsWith(`${ACCESS_COOKIE}=`));
 

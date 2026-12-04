@@ -1,96 +1,18 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { api, type Health } from "./api";
+import { useEffect, useState } from "react";
+import { api, ApiError, SIGNED_OUT_EVENT, type Account, type Health } from "./api";
+import { Icon } from "./icons";
 import { queued, startAutoSync, syncOutbox } from "./offline";
 import { DashboardPage } from "./pages/Dashboard";
 import { FinancingPage } from "./pages/Financing";
+import { LandingPage } from "./pages/Landing";
 import { LearnPage } from "./pages/Learn";
 import { MyDataPage } from "./pages/MyData";
 import { PartnerPage } from "./pages/Partner";
 import { PerformancePage } from "./pages/Performance";
 import { RecordPage } from "./pages/Record";
 import { RestockPage } from "./pages/Restock";
+import { SignInPage } from "./pages/SignIn";
 import { StockPage } from "./pages/Stock";
-
-/** Small line icons, drawn inline so the app needs no icon library. */
-const ICONS: Record<string, ReactNode> = {
-  dashboard: (
-    <>
-      <rect x="3" y="3" width="7" height="9" rx="1.5" />
-      <rect x="14" y="3" width="7" height="5" rx="1.5" />
-      <rect x="14" y="12" width="7" height="9" rx="1.5" />
-      <rect x="3" y="16" width="7" height="5" rx="1.5" />
-    </>
-  ),
-  record: (
-    <>
-      <path d="M4 20h4L19 9l-4-4L4 16v4z" />
-      <path d="M14 6l4 4" />
-    </>
-  ),
-  stock: (
-    <>
-      <path d="M3 7l9-4 9 4-9 4-9-4z" />
-      <path d="M3 7v10l9 4 9-4V7" />
-      <path d="M12 11v10" />
-    </>
-  ),
-  restock: (
-    <>
-      <path d="M2 6h12v10H2z" />
-      <path d="M14 10h4l4 3v3h-8" />
-      <circle cx="6.5" cy="18" r="2" />
-      <circle cx="17.5" cy="18" r="2" />
-    </>
-  ),
-  finance: (
-    <>
-      <rect x="2.5" y="6" width="19" height="12" rx="2" />
-      <circle cx="12" cy="12" r="2.6" />
-      <path d="M6 9.5v5M18 9.5v5" />
-    </>
-  ),
-  money: (
-    <>
-      <path d="M4 20h16" />
-      <path d="M5 15l4.5-4.5 3 3L18 8" />
-      <path d="M14.5 8H18v3.5" />
-    </>
-  ),
-  partner: (
-    <>
-      <path d="M3 10l9-6 9 6" />
-      <path d="M5.5 10v7.5M10 10v7.5M14 10v7.5M18.5 10v7.5" />
-      <path d="M3 20.5h18" />
-    </>
-  ),
-  learn: (
-    <>
-      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15z" />
-      <path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20" />
-    </>
-  ),
-  data: (
-    <>
-      <rect x="5" y="11" width="14" height="10" rx="2" />
-      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-    </>
-  ),
-  more: (
-    <>
-      <circle cx="5" cy="12" r="1.7" fill="currentColor" />
-      <circle cx="12" cy="12" r="1.7" fill="currentColor" />
-      <circle cx="19" cy="12" r="1.7" fill="currentColor" />
-    </>
-  ),
-};
-
-function Icon({ name }: { name: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      {ICONS[name]}
-    </svg>
-  );
-}
 
 /** Five main screens, then a small "More" group. Ids are the hash routes, kept from earlier versions. */
 const MAIN = [
@@ -113,13 +35,87 @@ export type PageId = (typeof PAGES)[number]["id"];
 /** Old and friendly links still land on the right screen. */
 const ALIASES: Record<string, PageId> = { sell: "record", suppliers: "restock", profit: "money", financing: "finance", performance: "money" };
 
-function pageFromHash(): PageId {
-  const id = window.location.hash.replace(/^#\/?/, "").split("?")[0] ?? "";
-  return ALIASES[id] ?? ((PAGES.find((p) => p.id === id)?.id ?? "dashboard") as PageId);
+const toPage = (id: string | null | undefined): PageId | null => (id ? (ALIASES[id] ?? PAGES.find((p) => p.id === id)?.id ?? null) : null);
+
+/**
+ * Hash routes. No hash is the landing page; #/signin is sign in; every other
+ * route is a screen of the shop (unknown ones open the Dashboard, as before).
+ */
+type Route = { kind: "landing" } | { kind: "signin"; next: PageId | null } | { kind: "page"; page: PageId };
+
+function routeFromHash(): Route {
+  const [id = "", query = ""] = window.location.hash.replace(/^#\/?/, "").split("?");
+  if (!id) return { kind: "landing" };
+  if (id === "signin" || id === "login") return { kind: "signin", next: toPage(new URLSearchParams(query).get("next")) };
+  return { kind: "page", page: toPage(id) ?? "dashboard" };
 }
 
+type AuthState = { status: "checking" } | { status: "in"; account: Account | null } | { status: "out" };
+
 export function App() {
-  const [page, setPage] = useState<PageId>(pageFromHash);
+  const [route, setRoute] = useState<Route>(routeFromHash);
+  const [auth, setAuth] = useState<AuthState>({ status: "checking" });
+
+  useEffect(() => {
+    const onHash = () => setRoute(routeFromHash());
+    const onSignedOut = () => setAuth({ status: "out" });
+    window.addEventListener("hashchange", onHash);
+    window.addEventListener(SIGNED_OUT_EVENT, onSignedOut);
+    api
+      .me()
+      .then((r) => setAuth(r.signedIn ? { status: "in", account: r.account } : { status: "out" }))
+      // Offline or the server is waking up: open the shop anyway, so offline recording works.
+      // Only a clear "not signed in" from the server sends the trader to sign in.
+      .catch((e) => setAuth(e instanceof ApiError && e.status === 401 ? { status: "out" } : { status: "in", account: null }));
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener(SIGNED_OUT_EVENT, onSignedOut);
+    };
+  }, []);
+
+  // A shop screen without a session goes to sign in, and comes back to the same screen after.
+  const needsSignIn = route.kind === "page" && auth.status === "out";
+  useEffect(() => {
+    if (needsSignIn) window.location.replace(`#/signin?next=${route.page}`);
+  }, [needsSignIn, route]);
+  // Already signed in: the sign-in screen moves straight on to the shop.
+  const alreadyIn = route.kind === "signin" && auth.status === "in";
+  useEffect(() => {
+    if (alreadyIn) window.location.replace(`#/${route.next ?? "dashboard"}`);
+  }, [alreadyIn, route]);
+
+  if (route.kind === "landing") return <LandingPage />;
+  if (route.kind === "signin") {
+    return (
+      <SignInPage
+        onSignedIn={(account) => {
+          setAuth({ status: "in", account });
+          window.location.hash = `/${route.next ?? "dashboard"}`;
+        }}
+      />
+    );
+  }
+  if (auth.status !== "in") {
+    return (
+      <div className="opening" role="status">
+        Opening EcoStock...
+      </div>
+    );
+  }
+  return (
+    <Shop
+      page={route.page}
+      account={auth.account}
+      onSignOut={async () => {
+        await api.logout().catch(() => undefined);
+        setAuth({ status: "out" });
+        window.location.hash = "";
+      }}
+    />
+  );
+}
+
+function Shop({ page, account, onSignOut }: { page: PageId; account: Account | null; onSignOut: () => Promise<void> }) {
   const [health, setHealth] = useState<Health | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [financeTotal, setFinanceTotal] = useState<number | null>(null);
@@ -128,15 +124,12 @@ export function App() {
   const [syncNote, setSyncNote] = useState<string | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
 
+  useEffect(() => setMoreOpen(false), [page]);
+
   useEffect(() => {
-    const onHash = () => {
-      setPage(pageFromHash());
-      setMoreOpen(false);
-    };
     const onNet = () => setOnline(navigator.onLine);
     const onOutbox = () => setPending(queued().length);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMoreOpen(false);
-    window.addEventListener("hashchange", onHash);
     window.addEventListener("online", onNet);
     window.addEventListener("offline", onNet);
     window.addEventListener("ecostock-outbox", onOutbox);
@@ -147,7 +140,6 @@ export function App() {
       setRefreshKey((k) => k + 1);
     });
     return () => {
-      window.removeEventListener("hashchange", onHash);
       window.removeEventListener("online", onNet);
       window.removeEventListener("offline", onNet);
       window.removeEventListener("ecostock-outbox", onOutbox);
@@ -192,7 +184,7 @@ export function App() {
           <span className="logo" aria-hidden="true"><Icon name="stock" /></span>
           <div>
             <strong>EcoStock</strong>
-            <span>Mai Tendai's Tuckshop (sample)</span>
+            <span>{account?.shop ?? "Mai Tendai's Tuckshop (sample)"}</span>
           </div>
         </div>
         <nav className="nav" aria-label="Main">
@@ -205,9 +197,20 @@ export function App() {
             <span className="nav-group-label">More</span>
             <span className="sheet-title">More</span>
             {MORE.map(link)}
+            <button className="signout signout-sheet" onClick={() => void onSignOut()}>
+              <Icon name="signout" />
+              <span>Sign out</span>
+            </button>
           </div>
         </nav>
-        <div className="side-foot">Sample data. Financing is simulated.</div>
+        <div className="side-foot">
+          {account && <p className="signed-in">Signed in as {account.name} (demo)</p>}
+          <button className="signout" onClick={() => void onSignOut()}>
+            <Icon name="signout" />
+            <span>Sign out</span>
+          </button>
+          <p>Sample data. Financing is simulated.</p>
+        </div>
       </aside>
 
       <div className="main">

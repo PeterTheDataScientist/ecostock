@@ -37,6 +37,7 @@ import type { DbHandle } from "./db/client";
 import { resetAndSeed } from "./db/seed";
 import { accessGate, sameSecret } from "./access";
 import { AppError } from "./errors";
+import { createAuth } from "./auth";
 import { PROMPT_VERSION } from "./prompts";
 import { failureLimit, rateLimit } from "./rateLimit";
 import * as repo from "./repo";
@@ -52,6 +53,8 @@ export interface AppDeps {
   resetCode?: string;
   /** DEMO_ACCESS_CODE: when set, the whole site except GET /api/health needs the team access code. */
   accessCode?: string;
+  /** Sign in: SESSION_SECRET signs the session cookie; secureCookies in production. */
+  auth: { secret: string; secureCookies?: boolean; now?: () => number };
 }
 
 export const RESET_FORBIDDEN = "Only the EcoStock team can reset the demo.";
@@ -63,7 +66,7 @@ const positiveId = (raw: string | string[] | undefined) => {
   return id;
 };
 
-export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRateLimit = { capacity: 60, refillPerMinute: 20 }, resetCode, accessCode }: AppDeps) {
+export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRateLimit = { capacity: 60, refillPerMinute: 20 }, resetCode, accessCode, auth }: AppDeps) {
   const db = dbHandle.db;
   const app = express();
   app.disable("x-powered-by");
@@ -75,6 +78,10 @@ export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRat
   const large = express.json({ limit: "6mb" });
   const LARGE = new Set(["/api/voice/transcribe", "/api/purchases/scan"]);
   app.use((req, res, next) => (LARGE.has(req.path) ? large(req, res, next) : small(req, res, next)));
+  // Sign in (/api/auth/*), then a session for every other /api route except /api/health.
+  const signIn = createAuth(auth);
+  app.use(signIn.router);
+  app.use(signIn.requireSession);
   const aiLimit = rateLimit(aiRateLimit);
   // Five wrong team codes per device, then one more try every two minutes.
   const resetGuesses = failureLimit({ capacity: 5, refillPerMinute: 0.5 });
@@ -293,7 +300,13 @@ export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRat
       return;
     }
     const explanation = await explainAdvice(result.application, language, llm);
-    if (explanation.source === "caimex") await repo.mergeFinancingResult(db, id, { explanation, language });
+    if (explanation.source === "caimex") {
+      // CAIMEx can take up to 30 seconds. If the demo was reset meanwhile, the application is gone:
+      // there is nothing to store it on, but the wording is still right for the screen that asked.
+      await repo.mergeFinancingResult(db, id, { explanation, language }).catch((e: unknown) => {
+        if (!(e instanceof AppError && e.status === 404)) throw e;
+      });
+    }
     res.json({ id, explanation });
   });
 
