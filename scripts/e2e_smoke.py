@@ -15,6 +15,9 @@ from playwright.sync_api import expect, sync_playwright
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3001"
 OUT = "screenshots"
 os.makedirs(OUT, exist_ok=True)
+# Steps that wait on CAIMEx when a key is set. A live reply takes 2 to 15 seconds, and the
+# client may retry after its 15 second timeout, so allow a minute instead of the 5 second default.
+AI_WAIT_MS = 60000
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
@@ -42,7 +45,7 @@ with sync_playwright() as p:
         "Ndatengesa mafuta mashanu, bread gumi neEcoCash, transport $4, chingwa zviviri zvakaora"
     )
     page.get_by_role("button", name="Read my records").click()
-    expect(page.get_by_text("Check before saving")).to_be_visible()
+    expect(page.get_by_text("Check before saving")).to_be_visible(timeout=AI_WAIT_MS)
     expect(page.get_by_label("Quantity of Cooking oil 2L")).to_have_value("5")
     expect(page.get_by_label("Quantity of Bread loaf").first).to_have_value("10")
     page.screenshot(path=f"{OUT}/2-record-draft.png", full_page=True)
@@ -100,7 +103,7 @@ with sync_playwright() as p:
     page.get_by_label("I agree to share my Business Health Profile").check()
     page.get_by_label("Shona").check()
     page.get_by_role("button", name="Check affordability").click()
-    expect(page.get_by_text("Affordable: you can apply")).to_be_visible()
+    expect(page.get_by_text("Affordable: you can apply")).to_be_visible(timeout=AI_WAIT_MS)
     expect(page.get_by_role("heading", name="Repayment dates")).to_be_visible()
     page.screenshot(path=f"{OUT}/7-financing-check.png", full_page=True)
     page.get_by_label("I have read the total cost and the repayment dates").check()
@@ -117,7 +120,7 @@ with sync_playwright() as p:
     expect(page.get_by_text("Know your profit on each item")).to_be_visible()
     page.get_by_label("Word or phrase").fill("margin")
     page.get_by_role("button", name="Explain").click()
-    expect(page.locator(".explain")).to_be_visible()
+    expect(page.locator(".explain")).to_be_visible(timeout=AI_WAIT_MS)
     page.screenshot(path=f"{OUT}/9-learn.png", full_page=True)
 
     # Privacy and data download

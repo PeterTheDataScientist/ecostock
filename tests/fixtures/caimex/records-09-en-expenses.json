@@ -1,0 +1,54 @@
+{
+  "kind": "records",
+  "caseId": "09-en-expenses",
+  "label": "Expenses: transport, ZESA, rent",
+  "text": "Paid transport $4, ZESA $10 and rent $50",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "expense",
+        "category": "transport",
+        "amountCents": 400,
+        "paymentMethod": "cash"
+      },
+      {
+        "type": "expense",
+        "category": "electricity",
+        "amountCents": 1000,
+        "paymentMethod": "cash"
+      },
+      {
+        "type": "expense",
+        "category": "rent",
+        "amountCents": 5000,
+        "paymentMethod": "cash"
+      }
+    ],
+    "unmatched": [],
+    "language": "en"
+  },
+  "expected": [
+    {
+      "type": "expense",
+      "category": "transport",
+      "amountCents": 400,
+      "paymentMethod": "cash"
+    },
+    {
+      "type": "expense",
+      "category": "electricity",
+      "amountCents": 1000,
+      "paymentMethod": "cash"
+    },
+    {
+      "type": "expense",
+      "category": "rent",
+      "amountCents": 5000,
+      "paymentMethod": "cash"
+    }
+  ],
+  "mustBeUnmatched": []
+}

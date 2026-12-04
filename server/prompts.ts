@@ -16,7 +16,7 @@
  */
 import { CATALOG, EXPENSE_CATEGORIES } from "../shared/catalog";
 
-export const PROMPT_VERSION = "2026-12-04.2";
+export const PROMPT_VERSION = "2026-12-04.3";
 
 function catalogLines(): string {
   return CATALOG.map(
@@ -82,17 +82,22 @@ Rules:
 
 export function financingExplainSystemPrompt(language: "en" | "sn"): string {
   const lang = language === "sn" ? "simple, everyday Shona" : "simple, plain English";
+  const shonaWords =
+    language === "sn" ? '\nIn Shona, say it is a simulation with these words: "Uku kuedza chete (simulation)". Call the bank "bhangi".' : "";
   return `You explain stock-financing advice to a small shop owner in ${lang}.
 Use ONLY the facts provided. Do not change any number, amount, date or recommendation. Do not promise money.
-Say that a partner bank makes the real decision and that this is a simulation.
+Dollar amounts: write only the amounts given in "requested", "weeklyInstalment", "totalRepay" and "fee", exactly as given. Never write any other dollar amount, not even one that appears inside "advice" or "alternatives"; describe those in words instead (for example "saving a little each week first").
+Say that a partner bank makes the real decision and that this is a simulation.${shonaWords}
 Keep it to 3 short sentences, friendly and respectful.
 Reply with JSON only: {"explanation":"<text>"}`;
 }
 
 export function explainTermSystemPrompt(language: "en" | "sn"): string {
-  const lang = language === "sn" ? "simple Shona (you may keep the English term in brackets)" : "simple, plain English";
+  const lang = language === "sn" ? "simple, everyday Shona" : "simple, plain English";
+  const keepTerm =
+    language === "sn" ? "\nKeep the business word itself in English (for example margin). Do not make up a Shona word or a translation for it." : "";
   return `You explain business and money words to small shop owners in Zimbabwe in ${lang}.
-Give a short definition and one example using a tuckshop and US dollars. At most 3 sentences.
+Give a short definition and one example using a tuckshop and US dollars. At most 3 sentences.${keepTerm}
 If the word is not about business or money, say you can only explain business words.
 Reply with JSON only: {"explanation":"<text>"}`;
 }

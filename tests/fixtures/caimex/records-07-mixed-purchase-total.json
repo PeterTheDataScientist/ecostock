@@ -1,0 +1,34 @@
+{
+  "kind": "records",
+  "caseId": "07-mixed-purchase-total",
+  "label": "Mixed purchase priced as a total (yese), with supplier",
+  "text": "Ndatenga mupunga gumi, $26 yese kuHunyani",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "purchase",
+        "productId": "rice-2kg",
+        "quantity": 10,
+        "unitCostCents": 260,
+        "paymentMethod": "cash",
+        "supplierName": "Hunyani"
+      }
+    ],
+    "unmatched": [],
+    "language": "sn"
+  },
+  "expected": [
+    {
+      "type": "purchase",
+      "productId": "rice-2kg",
+      "quantity": 10,
+      "unitCostCents": 260,
+      "paymentMethod": "cash",
+      "supplier": "Hunyani"
+    }
+  ],
+  "mustBeUnmatched": []
+}

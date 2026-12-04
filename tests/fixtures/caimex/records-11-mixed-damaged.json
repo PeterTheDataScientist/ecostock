@@ -1,0 +1,42 @@
+{
+  "kind": "records",
+  "caseId": "11-mixed-damaged",
+  "label": "Damaged goods, Shona and English",
+  "text": "Chingwa zvina zvakaora, and 2 bottles of cooking oil broke",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "adjustment",
+        "productId": "bread-loaf",
+        "quantity": 4,
+        "reason": "damaged"
+      },
+      {
+        "type": "adjustment",
+        "productId": "cooking-oil-2l",
+        "quantity": 2,
+        "reason": "damaged"
+      }
+    ],
+    "unmatched": [],
+    "language": "mixed"
+  },
+  "expected": [
+    {
+      "type": "adjustment",
+      "productId": "bread-loaf",
+      "quantity": 4,
+      "reason": "damaged"
+    },
+    {
+      "type": "adjustment",
+      "productId": "cooking-oil-2l",
+      "quantity": 2,
+      "reason": "damaged"
+    }
+  ],
+  "mustBeUnmatched": []
+}

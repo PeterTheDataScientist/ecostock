@@ -1,0 +1,42 @@
+{
+  "kind": "records",
+  "caseId": "04-mixed-ecocash-vs-cash",
+  "label": "Mixed, EcoCash for one item and cash for the other",
+  "text": "Ndatengesa shuga mbiri neEcoCash, and 3 rice for cash",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "sale",
+        "productId": "sugar-2kg",
+        "quantity": 2,
+        "paymentMethod": "ecocash"
+      },
+      {
+        "type": "sale",
+        "productId": "rice-2kg",
+        "quantity": 3,
+        "paymentMethod": "cash"
+      }
+    ],
+    "unmatched": [],
+    "language": "mixed"
+  },
+  "expected": [
+    {
+      "type": "sale",
+      "productId": "sugar-2kg",
+      "quantity": 2,
+      "paymentMethod": "ecocash"
+    },
+    {
+      "type": "sale",
+      "productId": "rice-2kg",
+      "quantity": 3,
+      "paymentMethod": "cash"
+    }
+  ],
+  "mustBeUnmatched": []
+}

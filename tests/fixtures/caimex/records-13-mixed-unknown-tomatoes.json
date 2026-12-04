@@ -1,0 +1,34 @@
+{
+  "kind": "records",
+  "caseId": "13-mixed-unknown-tomatoes",
+  "label": "Unknown product (tomatoes) must not be mapped",
+  "text": "Ndatengesa tomatoes mashanu nesugar mbiri",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "sale",
+        "productId": "sugar-2kg",
+        "quantity": 2,
+        "paymentMethod": "cash"
+      }
+    ],
+    "unmatched": [
+      "tomatoes mashanu"
+    ],
+    "language": "mixed"
+  },
+  "expected": [
+    {
+      "type": "sale",
+      "productId": "sugar-2kg",
+      "quantity": 2,
+      "paymentMethod": "cash"
+    }
+  ],
+  "mustBeUnmatched": [
+    "tomato"
+  ]
+}

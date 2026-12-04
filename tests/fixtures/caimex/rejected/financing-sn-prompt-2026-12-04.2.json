@@ -1,0 +1,21 @@
+{
+  "kind": "financing-rejected",
+  "language": "sn",
+  "promptVersion": "2026-12-04.2",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "why": "Mentions $25.00 (the weekly saving from the alternatives), which is not one of the computed loan amounts, so the guard rail must reject it.",
+  "input": {
+    "orderTotalCents": 30000,
+    "ownContributionCents": 10000,
+    "weeklyNetCashFlowCents": 12000,
+    "existingDebtWeeklyCents": 0,
+    "consentShareProfile": true,
+    "profileScore": 68,
+    "startDate": "2026-12-04",
+    "weeklySavingCents": 2500
+  },
+  "reply": {
+    "explanation": "Chikwereti ichi chinokodzera mari inopinda mubhizimusi rako: unokumbira $200.00, unobhadhara $35.16 pavhiki, uye unodzosa $211.00 pamwe nefee ye$11.00, kutanga 11 December 2026. Ichi chidzidzo chekufungidzira chete, uye bhanga raunoshanda naro ndiro rinoita sarudzo yekupedzisira. Kana usingade, unogona kuchengeta $25.00 pavhiki kweanenge mavhiki 8 kuzadzisa $200.00 isina fee."
+  }
+}

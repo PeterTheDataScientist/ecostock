@@ -1,0 +1,20 @@
+{
+  "kind": "financing",
+  "language": "en",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "input": {
+    "orderTotalCents": 30000,
+    "ownContributionCents": 10000,
+    "weeklyNetCashFlowCents": 12000,
+    "existingDebtWeeklyCents": 0,
+    "consentShareProfile": true,
+    "profileScore": 68,
+    "startDate": "2026-12-04",
+    "weeklySavingCents": 2500
+  },
+  "reply": {
+    "explanation": "You asked for $200.00, and the repayments would be $35.16 a week, with $211.00 in total to repay including a $11.00 fee, which fits your cash flow. If you would rather not take on repayments, you could save a little each week first, or use your restock budget to buy only the most urgent stock. This is a simulation, and a partner bank makes the real decision on your application."
+  }
+}

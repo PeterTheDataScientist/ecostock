@@ -1,0 +1,42 @@
+{
+  "kind": "records",
+  "caseId": "02-sn-zvitatu",
+  "label": "Pure Shona sale, class 8 number (zvitatu)",
+  "text": "Ndatengesa zvingwa zvitatu nesipo mbiri",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "sale",
+        "productId": "bread-loaf",
+        "quantity": 3,
+        "paymentMethod": "cash"
+      },
+      {
+        "type": "sale",
+        "productId": "bath-soap",
+        "quantity": 2,
+        "paymentMethod": "cash"
+      }
+    ],
+    "unmatched": [],
+    "language": "sn"
+  },
+  "expected": [
+    {
+      "type": "sale",
+      "productId": "bread-loaf",
+      "quantity": 3,
+      "paymentMethod": "cash"
+    },
+    {
+      "type": "sale",
+      "productId": "bath-soap",
+      "quantity": 2,
+      "paymentMethod": "cash"
+    }
+  ],
+  "mustBeUnmatched": []
+}

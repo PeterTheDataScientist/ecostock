@@ -5,3 +5,5 @@ dist/
 *.log
 coverage/
 screenshots/
+scripts/voice-samples/*
+!scripts/voice-samples/README.md

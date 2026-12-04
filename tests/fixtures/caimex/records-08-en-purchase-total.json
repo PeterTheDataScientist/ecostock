@@ -1,0 +1,32 @@
+{
+  "kind": "records",
+  "caseId": "08-en-purchase-total",
+  "label": "English purchase priced as a total",
+  "text": "Restocked 24 bars of soap for $18 total",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "purchase",
+        "productId": "bath-soap",
+        "quantity": 24,
+        "unitCostCents": 75,
+        "paymentMethod": "cash"
+      }
+    ],
+    "unmatched": [],
+    "language": "en"
+  },
+  "expected": [
+    {
+      "type": "purchase",
+      "productId": "bath-soap",
+      "quantity": 24,
+      "unitCostCents": 75,
+      "paymentMethod": "cash"
+    }
+  ],
+  "mustBeUnmatched": []
+}

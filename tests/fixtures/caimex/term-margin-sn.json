@@ -1,0 +1,11 @@
+{
+  "kind": "term",
+  "term": "margin",
+  "language": "sn",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "explanation": "margin imari inosara kwauri kana watengesa chinhu chabva pamutengo wawakaitenga. Semuenzaniso, kana watenga chingwa neUS$1 uye wotengesa neUS$1.50, margin yako iUS$0.50 pachingwa chimwe."
+  }
+}

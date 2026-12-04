@@ -1,0 +1,46 @@
+{
+  "kind": "receipt",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "purchase",
+        "productId": "sugar-2kg",
+        "quantity": 20,
+        "unitCostCents": 225,
+        "paymentMethod": "cash",
+        "supplierName": "MUTAPA WHOLESALE"
+      },
+      {
+        "type": "purchase",
+        "productId": "cooking-oil-2l",
+        "quantity": 12,
+        "unitCostCents": 350,
+        "paymentMethod": "cash",
+        "supplierName": "MUTAPA WHOLESALE"
+      }
+    ],
+    "unmatched": [],
+    "language": "en"
+  },
+  "expected": [
+    {
+      "type": "purchase",
+      "productId": "sugar-2kg",
+      "quantity": 20,
+      "unitCostCents": 225,
+      "paymentMethod": "cash",
+      "supplier": "Mutapa"
+    },
+    {
+      "type": "purchase",
+      "productId": "cooking-oil-2l",
+      "quantity": 12,
+      "unitCostCents": 350,
+      "paymentMethod": "cash",
+      "supplier": "Mutapa"
+    }
+  ]
+}

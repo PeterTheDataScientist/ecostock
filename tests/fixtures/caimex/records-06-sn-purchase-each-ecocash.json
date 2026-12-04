@@ -1,0 +1,32 @@
+{
+  "kind": "records",
+  "caseId": "06-sn-purchase-each-ecocash",
+  "label": "Shona purchase priced each (imwe), gumi nembiri, EcoCash",
+  "text": "Ndatenga mafuta gumi nembiri pa $3.60 imwe neEcoCash",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "purchase",
+        "productId": "cooking-oil-2l",
+        "quantity": 12,
+        "unitCostCents": 360,
+        "paymentMethod": "ecocash"
+      }
+    ],
+    "unmatched": [],
+    "language": "mixed"
+  },
+  "expected": [
+    {
+      "type": "purchase",
+      "productId": "cooking-oil-2l",
+      "quantity": 12,
+      "unitCostCents": 360,
+      "paymentMethod": "ecocash"
+    }
+  ],
+  "mustBeUnmatched": []
+}

@@ -1,0 +1,42 @@
+{
+  "kind": "records",
+  "caseId": "01-sn-mashanu-gumi-nembiri",
+  "label": "Pure Shona sale, prefixed numbers (mashanu, gumi nembiri)",
+  "text": "Ndatengesa mafuta mashanu nechingwa gumi nembiri",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "sale",
+        "productId": "cooking-oil-2l",
+        "quantity": 5,
+        "paymentMethod": "cash"
+      },
+      {
+        "type": "sale",
+        "productId": "bread-loaf",
+        "quantity": 12,
+        "paymentMethod": "cash"
+      }
+    ],
+    "unmatched": [],
+    "language": "sn"
+  },
+  "expected": [
+    {
+      "type": "sale",
+      "productId": "cooking-oil-2l",
+      "quantity": 5,
+      "paymentMethod": "cash"
+    },
+    {
+      "type": "sale",
+      "productId": "bread-loaf",
+      "quantity": 12,
+      "paymentMethod": "cash"
+    }
+  ],
+  "mustBeUnmatched": []
+}

@@ -1,0 +1,42 @@
+{
+  "kind": "records",
+  "caseId": "03-en-sale",
+  "label": "Pure English sale",
+  "text": "Sold 3 bags of mealie meal and 4 bars of soap today",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "sale",
+        "productId": "mealie-meal-10kg",
+        "quantity": 3,
+        "paymentMethod": "cash"
+      },
+      {
+        "type": "sale",
+        "productId": "bath-soap",
+        "quantity": 4,
+        "paymentMethod": "cash"
+      }
+    ],
+    "unmatched": [],
+    "language": "en"
+  },
+  "expected": [
+    {
+      "type": "sale",
+      "productId": "mealie-meal-10kg",
+      "quantity": 3,
+      "paymentMethod": "cash"
+    },
+    {
+      "type": "sale",
+      "productId": "bath-soap",
+      "quantity": 4,
+      "paymentMethod": "cash"
+    }
+  ],
+  "mustBeUnmatched": []
+}

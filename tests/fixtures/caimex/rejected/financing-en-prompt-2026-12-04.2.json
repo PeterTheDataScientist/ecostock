@@ -1,0 +1,21 @@
+{
+  "kind": "financing-rejected",
+  "language": "en",
+  "promptVersion": "2026-12-04.2",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "why": "Mentions $25.00 (the weekly saving from the alternatives), which is not one of the computed loan amounts, so the guard rail must reject it.",
+  "input": {
+    "orderTotalCents": 30000,
+    "ownContributionCents": 10000,
+    "weeklyNetCashFlowCents": 12000,
+    "existingDebtWeeklyCents": 0,
+    "consentShareProfile": true,
+    "profileScore": 68,
+    "startDate": "2026-12-04",
+    "weeklySavingCents": 2500
+  },
+  "reply": {
+    "explanation": "This is a simulation: you would get $200.00, repay $35.16 a week, $211.00 in total including an $11.00 fee, with the first payment due 11 December 2026. The repayments fit your cash flow, so the advice is to apply. The partner bank makes the real decision, and you could instead save $25.00 a week (about 8 weeks, no fees) or use your Restock budget for only the most urgent stock."
+  }
+}

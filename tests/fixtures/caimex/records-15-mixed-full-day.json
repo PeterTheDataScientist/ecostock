@@ -1,0 +1,68 @@
+{
+  "kind": "records",
+  "caseId": "15-mixed-full-day",
+  "label": "Mixed whole day: sales, a purchase in cents, an expense",
+  "text": "Mangwanani ndatengesa mabhegi maviri eupfu neEcoCash, chingwa 15 cash, ndatenga sipo 12 pa 80c imwe, kombi $3",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "sale",
+        "productId": "mealie-meal-10kg",
+        "quantity": 2,
+        "paymentMethod": "ecocash"
+      },
+      {
+        "type": "sale",
+        "productId": "bread-loaf",
+        "quantity": 15,
+        "paymentMethod": "cash"
+      },
+      {
+        "type": "purchase",
+        "productId": "bath-soap",
+        "quantity": 12,
+        "unitCostCents": 80,
+        "paymentMethod": "cash"
+      },
+      {
+        "type": "expense",
+        "category": "transport",
+        "amountCents": 300,
+        "paymentMethod": "cash"
+      }
+    ],
+    "unmatched": [],
+    "language": "mixed"
+  },
+  "expected": [
+    {
+      "type": "sale",
+      "productId": "mealie-meal-10kg",
+      "quantity": 2,
+      "paymentMethod": "ecocash"
+    },
+    {
+      "type": "sale",
+      "productId": "bread-loaf",
+      "quantity": 15,
+      "paymentMethod": "cash"
+    },
+    {
+      "type": "purchase",
+      "productId": "bath-soap",
+      "quantity": 12,
+      "unitCostCents": 80,
+      "paymentMethod": "cash"
+    },
+    {
+      "type": "expense",
+      "category": "transport",
+      "amountCents": 300,
+      "paymentMethod": "cash"
+    }
+  ],
+  "mustBeUnmatched": []
+}

@@ -1,0 +1,20 @@
+{
+  "kind": "financing",
+  "language": "sn",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "input": {
+    "orderTotalCents": 30000,
+    "ownContributionCents": 10000,
+    "weeklyNetCashFlowCents": 12000,
+    "existingDebtWeeklyCents": 0,
+    "consentShareProfile": true,
+    "profileScore": 68,
+    "startDate": "2026-12-04",
+    "weeklySavingCents": 2500
+  },
+  "reply": {
+    "explanation": "Uku kuedza chete (simulation). Bhangi rinobatira pamwe ndiro rinoita sarudzo chaiyo pamusoro pechikwereti chako chekutenga stock che $200.00; kubhadhara vhiki nevhiki ndi $35.16, fee ndi $11.00, uye mari yose yekudzorera ndi $211.00. Zvinoenderana nemari inopinda mubhizimusi rako, saka unogona kuendesa chikumbiro, asi hapana mari inovimbiswa."
+  }
+}

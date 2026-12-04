@@ -1,0 +1,30 @@
+{
+  "kind": "records",
+  "caseId": "10-mixed-airtime-ecocash",
+  "label": "Airtime bought with EcoCash is an expense, not stock",
+  "text": "Ndatenga airtime ye $2 neEcoCash",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "expense",
+        "category": "airtime",
+        "amountCents": 200,
+        "paymentMethod": "ecocash"
+      }
+    ],
+    "unmatched": [],
+    "language": "mixed"
+  },
+  "expected": [
+    {
+      "type": "expense",
+      "category": "airtime",
+      "amountCents": 200,
+      "paymentMethod": "ecocash"
+    }
+  ],
+  "mustBeUnmatched": []
+}

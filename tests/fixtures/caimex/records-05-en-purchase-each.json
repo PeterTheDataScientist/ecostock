@@ -1,0 +1,34 @@
+{
+  "kind": "records",
+  "caseId": "05-en-purchase-each",
+  "label": "English purchase priced each, with supplier",
+  "text": "Bought 20 packets of sugar at $2.40 each from Mutapa Wholesale",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "purchase",
+        "productId": "sugar-2kg",
+        "quantity": 20,
+        "unitCostCents": 240,
+        "paymentMethod": "cash",
+        "supplierName": "Mutapa Wholesale"
+      }
+    ],
+    "unmatched": [],
+    "language": "en"
+  },
+  "expected": [
+    {
+      "type": "purchase",
+      "productId": "sugar-2kg",
+      "quantity": 20,
+      "unitCostCents": 240,
+      "paymentMethod": "cash",
+      "supplier": "Mutapa"
+    }
+  ],
+  "mustBeUnmatched": []
+}

@@ -1,0 +1,30 @@
+{
+  "kind": "records",
+  "caseId": "12-sn-returned",
+  "label": "Customer return in Shona",
+  "text": "Mutengi vadzosa upfu humwe nekuti hwainge hwakanyorova",
+  "promptVersion": "2026-12-04.3",
+  "model": "caimex/auto",
+  "capturedOn": "2026-12-04",
+  "reply": {
+    "entries": [
+      {
+        "type": "adjustment",
+        "productId": "mealie-meal-10kg",
+        "quantity": 1,
+        "reason": "returned"
+      }
+    ],
+    "unmatched": [],
+    "language": "sn"
+  },
+  "expected": [
+    {
+      "type": "adjustment",
+      "productId": "mealie-meal-10kg",
+      "quantity": 1,
+      "reason": "returned"
+    }
+  ],
+  "mustBeUnmatched": []
+}
