@@ -18,7 +18,8 @@ export type { Application, BudgetPlan, ForecastResult, HealthProfile, Instalment
 export interface Health {
   ok: boolean;
   database: "pglite" | "postgres";
-  caimex: { configured: boolean; model: string };
+  /** voiceAvailable: null until the first voice note, false when the CAIMEx plan has no speech to text. */
+  caimex: { configured: boolean; model: string; voiceAvailable: boolean | null };
   promptVersion: string;
 }
 
@@ -80,6 +81,8 @@ export interface Draft {
   unmatched: string[];
   warnings: string[];
   moderation: string;
+  /** Which safety check cleared the text (missing for receipts, offline and hand-typed drafts). */
+  safety?: "caimex_moderation" | "ecostock" | null;
 }
 
 export interface ConfirmResult {
@@ -140,6 +143,8 @@ export interface Assessment {
   application: Application;
   profile: HealthProfile;
   explanation: { text: string; source: "caimex" | "template" };
+  /** True when CAIMEx wording can be fetched to replace the standard wording. */
+  explanationPending?: boolean;
 }
 
 export interface ActiveLoan {
@@ -210,6 +215,8 @@ export const api = {
   healthProfile: (debtWeeklyCents = 0) => request<ProfileResponse>(`/api/health-profile?debtWeeklyCents=${debtWeeklyCents}`),
   assessFinancing: (body: { orderTotalCents: number; ownContributionCents: number; existingDebtWeeklyCents: number; consent: boolean; includeEcocash: boolean; language: "en" | "sn" }) =>
     post<Assessment>("/api/financing/assess", body),
+  explainFinancing: (id: number, language: "en" | "sn") =>
+    post<{ id: number; explanation: Assessment["explanation"] }>(`/api/financing/${id}/explain`, { language }),
   submitFinancing: (id: number) => post<{ id: number; status: string; lender: LenderResponse }>(`/api/financing/${id}/submit`, { agreeTerms: true }),
   acceptFinancing: (id: number) => post<ActiveLoan>(`/api/financing/${id}/accept`),
   withdrawFinancing: (id: number) => post<unknown>(`/api/financing/${id}/withdraw`),

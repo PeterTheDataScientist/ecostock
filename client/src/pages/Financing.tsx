@@ -33,6 +33,8 @@ export function FinancingPage({ presetTotalCents, go }: { presetTotalCents: numb
   const [lender, setLender] = useState<LenderResponse | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Assessment id whose CAIMEx wording is still on its way. */
+  const [rewordingId, setRewordingId] = useState<number | null>(null);
 
   async function assess() {
     setBusy("Checking what you can afford");
@@ -50,6 +52,15 @@ export function FinancingPage({ presetTotalCents, go }: { presetTotalCents: numb
       });
       setAssessment(a);
       void profile.reload();
+      if (a.explanationPending) {
+        // The standard wording shows at once; the CAIMEx wording replaces it when it arrives.
+        setRewordingId(a.id);
+        api
+          .explainFinancing(a.id, language)
+          .then((r) => setAssessment((prev) => (prev && prev.id === a.id ? { ...prev, explanation: r.explanation } : prev)))
+          .catch(() => undefined)
+          .finally(() => setRewordingId((id) => (id === a.id ? null : id)));
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -168,6 +179,9 @@ export function FinancingPage({ presetTotalCents, go }: { presetTotalCents: numb
         <Card title="Result" action={<SourceTag source={assessment.explanation.source} />}>
           <span className={`rec rec-${a.recommendation}`}>{REC_LABEL[a.recommendation]}</span>
           <div className="explain"><p style={{ margin: 0 }}>{assessment.explanation.text}</p></div>
+          {rewordingId === assessment.id && (
+            <p className="small muted" style={{ marginTop: 6 }}>CAIMEx is putting this into plain words. It will replace the text above when ready.</p>
+          )}
 
           {a.requestedCents > 0 && a.recommendation !== "needs_consent" && (
             <div className="grid-2" style={{ marginTop: 12 }}>

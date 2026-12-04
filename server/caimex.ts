@@ -8,7 +8,10 @@
  *  - JSON output requested via response_format, with a retry without it if the
  *    routed model rejects that parameter
  *  - tolerant JSON extraction (models sometimes wrap JSON in code fences)
- *  - a moderation check that degrades gracefully if the endpoint is absent
+ *  - a moderation check that degrades gracefully if the endpoint is absent, and
+ *    pauses for an hour when the plan does not include it (401, 402 or 403)
+ *  - speech to text that remembers for an hour when the plan does not include it
+ *  - a per-call timeout, so slow explanations can wait longer than record reading
  *
  * The key is read from the environment and never logged or sent to the browser.
  */
@@ -16,12 +19,25 @@
 export interface LlmClient {
   readonly configured: boolean;
   readonly model: string;
+  /**
+   * Whether speech to text works on this plan: null until the first call, false after
+   * CAIMEx refuses it (402 or 403) for an hour, true once a transcription succeeded.
+   */
+  readonly voiceAvailable: boolean | null;
   /** Chat completion that must return JSON. Optionally with one image (data URL or https URL). */
-  chatJson(system: string, user: string, imageUrl?: string): Promise<unknown>;
+  chatJson(system: string, user: string, imageUrl?: string, options?: ChatOptions): Promise<unknown>;
   moderate(text: string): Promise<{ available: boolean; flagged: boolean; categories: string[] }>;
   /** Speech to text. `prompt` can carry product words to help recognition. */
   transcribe(audio: Uint8Array, mimeType: string, prompt?: string): Promise<string>;
 }
+
+export interface ChatOptions {
+  /** Timeout for each attempt of this call, instead of the client default. */
+  timeoutMs?: number;
+}
+
+/** How long to stop calling a feature that the CAIMEx plan does not include. */
+export const PLAN_PAUSE_MS = 60 * 60 * 1000;
 
 export interface CaimexOptions {
   apiKey?: string;
@@ -32,6 +48,8 @@ export interface CaimexOptions {
   maxRetries?: number;
   fetchImpl?: typeof fetch;
   log?: (event: string, data: Record<string, unknown>) => void;
+  /** Milliseconds since the epoch; injectable so tests can move time forward. */
+  now?: () => number;
 }
 
 export class CaimexError extends Error {
@@ -66,6 +84,10 @@ export class CaimexClient implements LlmClient {
   private readonly maxRetries: number;
   private readonly fetchImpl: typeof fetch;
   private readonly log: NonNullable<CaimexOptions["log"]>;
+  private readonly now: () => number;
+  private moderationPausedUntil = 0;
+  private voicePausedUntil = 0;
+  private voiceWorked = false;
 
   constructor(opts: CaimexOptions = {}) {
     this.apiKey = opts.apiKey ?? "";
@@ -77,9 +99,15 @@ export class CaimexClient implements LlmClient {
     this.maxRetries = opts.maxRetries ?? 2;
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.log = opts.log ?? ((event, data) => console.log(JSON.stringify({ event, ...data })));
+    this.now = opts.now ?? Date.now;
   }
 
-  private async post(path: string, body: unknown): Promise<Response> {
+  get voiceAvailable(): boolean | null {
+    if (!this.configured || this.now() < this.voicePausedUntil) return false;
+    return this.voiceWorked ? true : null;
+  }
+
+  private async post(path: string, body: unknown, timeoutMs = this.timeoutMs): Promise<Response> {
     let lastError: unknown;
     // One idempotency key for all retries of this logical request: CAIMEx replays the original
     // response instead of running (and billing) the same request twice.
@@ -87,7 +115,7 @@ export class CaimexClient implements LlmClient {
     const isForm = body instanceof FormData;
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       const started = Date.now();
       try {
         const headers: Record<string, string> = { Authorization: `Bearer ${this.apiKey}`, "Idempotency-Key": idempotencyKey };
@@ -115,7 +143,7 @@ export class CaimexClient implements LlmClient {
     throw lastError instanceof CaimexError ? lastError : new CaimexError("CAIMEx did not respond");
   }
 
-  async chatJson(system: string, user: string, imageUrl?: string): Promise<unknown> {
+  async chatJson(system: string, user: string, imageUrl?: string, options: ChatOptions = {}): Promise<unknown> {
     if (!this.configured) throw new CaimexError("CAIMEx is not configured");
     // With an image, caimex/auto routes only to vision-capable models.
     const userContent = imageUrl
@@ -132,10 +160,10 @@ export class CaimexClient implements LlmClient {
         { role: "user", content: userContent },
       ],
     };
-    let res = await this.post("/chat/completions", { ...base, response_format: { type: "json_object" } });
+    let res = await this.post("/chat/completions", { ...base, response_format: { type: "json_object" } }, options.timeoutMs);
     if (res.status === 400) {
       // Some routed models do not accept response_format; the prompt still demands JSON.
-      res = await this.post("/chat/completions", base);
+      res = await this.post("/chat/completions", base, options.timeoutMs);
     }
     if (!res.ok) throw new CaimexError(`CAIMEx returned ${res.status}`, res.status);
     const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
@@ -146,22 +174,37 @@ export class CaimexClient implements LlmClient {
 
   async transcribe(audio: Uint8Array, mimeType: string, prompt?: string): Promise<string> {
     if (!this.configured) throw new CaimexError("CAIMEx is not configured");
+    if (this.now() < this.voicePausedUntil) throw new CaimexError("Speech to text is not on this CAIMEx plan", 403);
     const ext = mimeType.includes("webm") ? "webm" : mimeType.includes("ogg") ? "ogg" : mimeType.includes("mp4") || mimeType.includes("m4a") ? "m4a" : mimeType.includes("wav") ? "wav" : "mp3";
     const form = new FormData();
     form.append("model", this.sttModel);
     form.append("file", new Blob([new Uint8Array(audio)], { type: mimeType }), `voice-note.${ext}`);
     if (prompt) form.append("prompt", prompt);
     const res = await this.post("/audio/transcriptions", form);
+    if (res.status === 402 || res.status === 403) {
+      this.voicePausedUntil = this.now() + PLAN_PAUSE_MS;
+      this.voiceWorked = false;
+      this.log("caimex.voice_not_on_plan", { status: res.status, pausedMinutes: PLAN_PAUSE_MS / 60000 });
+      throw new CaimexError("Speech to text is not on this CAIMEx plan", res.status);
+    }
     if (!res.ok) throw new CaimexError(`CAIMEx transcription returned ${res.status}`, res.status);
     const data = (await res.json()) as { text?: unknown };
     if (typeof data.text !== "string") throw new CaimexError("CAIMEx returned no transcript");
+    this.voiceWorked = true;
     return data.text.trim();
   }
 
   async moderate(text: string): Promise<{ available: boolean; flagged: boolean; categories: string[] }> {
     if (!this.configured) return { available: false, flagged: false, categories: [] };
+    // Circuit breaker: the free tier refuses moderation on every call, so stop asking for an hour.
+    if (this.now() < this.moderationPausedUntil) return { available: false, flagged: false, categories: [] };
     try {
       const res = await this.post("/moderations", { input: text });
+      if (res.status === 401 || res.status === 402 || res.status === 403) {
+        this.moderationPausedUntil = this.now() + PLAN_PAUSE_MS;
+        this.log("caimex.moderation_not_on_plan", { status: res.status, pausedMinutes: PLAN_PAUSE_MS / 60000 });
+        return { available: false, flagged: false, categories: [] };
+      }
       if (!res.ok) return { available: false, flagged: false, categories: [] };
       const data = (await res.json()) as { results?: { flagged?: boolean; categories?: Record<string, boolean> }[] };
       const result = data.results?.[0];

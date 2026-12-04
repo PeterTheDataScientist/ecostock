@@ -8,8 +8,9 @@ import { ADJUSTMENT_REASONS, CATALOG_BY_ID, EXPENSE_CATEGORIES, formatUsd, type 
 import type { Application } from "../shared/financing";
 import { glossaryLookup } from "../shared/lessons";
 import { parseRecordsText, type RecordEntry } from "../shared/records";
+import { checkMessage, INJECTION_WARNING, SAFETY_BLOCK_MESSAGE } from "../shared/safety";
 import { caimexRecordsOutput } from "../shared/schemas";
-import type { LlmClient } from "./caimex";
+import { CaimexError, type LlmClient } from "./caimex";
 import { AppError } from "./errors";
 import {
   explainTermSystemPrompt,
@@ -26,7 +27,16 @@ export interface ParsedRecords {
   unmatched: string[];
   warnings: string[];
   moderation: "passed" | "unavailable" | "not_configured";
+  /** Which safety check cleared the text: CAIMEx moderation when it ran, otherwise EcoStock's own. */
+  safety?: SafetyBy;
 }
+
+export type SafetyBy = "caimex_moderation" | "ecostock";
+
+/** Explanations are long and slow in Shona (11 to 15 seconds in live tests), so they get longer than record reading. */
+export const EXPLAIN_TIMEOUT_MS = 30_000;
+
+export const VOICE_NOT_ON_PLAN = "Voice notes are not switched on for this CAIMEx plan yet. Type it instead; it works the same.";
 
 type RawEntry = {
   type: "sale" | "purchase" | "expense" | "adjustment";
@@ -87,26 +97,35 @@ export function normaliseEntries(raw: RawEntry[], unmatched: string[]): { entrie
   return { entries: out, unmatched: [...new Set([...unmatched, ...extra])] };
 }
 
+/** EcoStock's own check runs first and always; it needs no network and costs nothing. */
+function safetyOrThrow(text: string) {
+  const result = checkMessage(text);
+  if (result.blocked) throw new AppError(422, SAFETY_BLOCK_MESSAGE, { by: "ecostock", reason: result.reason });
+  return result;
+}
+
 async function moderateOrThrow(text: string, llm: LlmClient) {
   const mod = await llm.moderate(text);
   if (mod.flagged) {
-    throw new AppError(422, "That message was blocked by the safety filter. Please describe only what happened in the shop.", {
-      categories: mod.categories,
-    });
+    throw new AppError(422, SAFETY_BLOCK_MESSAGE, { by: "caimex_moderation", categories: mod.categories });
   }
   return mod.available ? ("passed" as const) : ("unavailable" as const);
 }
 
 export async function parseRecords(text: string, llm: LlmClient): Promise<ParsedRecords> {
+  const safety = safetyOrThrow(text);
+  const flagged = safety.injection ? [INJECTION_WARNING] : [];
   if (!llm.configured) {
     return {
       source: "fallback",
       ...parseRecordsText(text),
-      warnings: ["CAIMEx is not configured, so the offline reader was used. Please check the lines before confirming."],
+      warnings: [...flagged, "CAIMEx is not configured, so the offline reader was used. Please check the lines before confirming."],
       moderation: "not_configured",
+      safety: "ecostock",
     };
   }
   const moderation = await moderateOrThrow(text, llm);
+  const safetyBy: SafetyBy = moderation === "passed" ? "caimex_moderation" : "ecostock";
   try {
     const raw = await llm.chatJson(recordsParserSystemPrompt(), userDataPrompt("Message", text));
     const parsed = caimexRecordsOutput.parse(raw);
@@ -114,16 +133,18 @@ export async function parseRecords(text: string, llm: LlmClient): Promise<Parsed
     return {
       source: "caimex",
       ...clean,
-      warnings: clean.entries.length === 0 ? ["Nothing from your shop was recognised. Try naming the product and the number."] : [],
+      warnings: [...flagged, ...(clean.entries.length === 0 ? ["Nothing from your shop was recognised. Try naming the product and the number."] : [])],
       moderation,
+      safety: safetyBy,
     };
   } catch (err) {
     if (err instanceof AppError) throw err;
     return {
       source: "fallback",
       ...parseRecordsText(text),
-      warnings: ["CAIMEx did not answer in time, so the offline reader was used. Please check the lines before confirming."],
+      warnings: [...flagged, "CAIMEx did not answer in time, so the offline reader was used. Please check the lines before confirming."],
       moderation,
+      safety: safetyBy,
     };
   }
 }
@@ -158,7 +179,8 @@ export async function transcribeVoice(audio: Uint8Array, mimeType: string, llm: 
     const text = await llm.transcribe(audio, mimeType, voicePrompt());
     if (!text) throw new Error("empty");
     return text.slice(0, 500);
-  } catch {
+  } catch (err) {
+    if (err instanceof CaimexError && (err.status === 402 || err.status === 403)) throw new AppError(503, VOICE_NOT_ON_PLAN);
     throw new AppError(502, "The voice note could not be understood. Try again in a quieter spot, or type it.");
   }
 }
@@ -194,7 +216,9 @@ export async function explainAdvice(app: Application, language: "en" | "sn", llm
     lender: app.lenderName,
   };
   try {
-    const raw = (await llm.chatJson(financingExplainSystemPrompt(language), JSON.stringify(facts))) as { explanation?: unknown };
+    const raw = (await llm.chatJson(financingExplainSystemPrompt(language), JSON.stringify(facts), undefined, { timeoutMs: EXPLAIN_TIMEOUT_MS })) as {
+      explanation?: unknown;
+    };
     const text = typeof raw.explanation === "string" ? raw.explanation.trim() : "";
     // Guard rail: short, and no dollar amount that our rules did not compute.
     const allowed = new Set(
@@ -215,10 +239,14 @@ export async function explainAdvice(app: Application, language: "en" | "sn", llm
 
 export async function explainTerm(term: string, language: "en" | "sn", llm: LlmClient): Promise<{ text: string; source: "caimex" | "glossary" | "none" }> {
   const glossary = glossaryLookup(term);
-  if (llm.configured) {
+  // A "word" that tries to instruct the AI is not a business word: answer from the glossary only.
+  const safety = safetyOrThrow(term);
+  if (llm.configured && !safety.injection) {
     await moderateOrThrow(term, llm);
     try {
-      const raw = (await llm.chatJson(explainTermSystemPrompt(language), userDataPrompt("Word", term))) as { explanation?: unknown };
+      const raw = (await llm.chatJson(explainTermSystemPrompt(language), userDataPrompt("Word", term), undefined, { timeoutMs: EXPLAIN_TIMEOUT_MS })) as {
+        explanation?: unknown;
+      };
       const text = typeof raw.explanation === "string" ? raw.explanation.trim() : "";
       if (text && text.length <= 700) return { text, source: "caimex" };
     } catch {

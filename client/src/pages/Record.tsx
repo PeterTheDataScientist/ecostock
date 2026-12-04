@@ -65,8 +65,8 @@ export function RecordPage() {
 
   useEffect(() => {
     loadProducts().then(setProducts).catch(() => setProducts([]));
-    // Voice notes need CAIMEx speech-to-text; hide the button when it is not connected.
-    api.health().then((h) => setVoiceReady(h.caimex.configured)).catch(() => setVoiceReady(false));
+    // Voice notes need CAIMEx speech to text; hide the button when it is not connected or not on the plan.
+    api.health().then((h) => setVoiceReady(h.caimex.configured && h.caimex.voiceAvailable !== false)).catch(() => setVoiceReady(false));
   }, []);
 
   const lines = describeEntries(entries, products);
@@ -116,6 +116,8 @@ export function RecordPage() {
           setText(res.transcript);
           startDraft(res.draft);
         } catch (e) {
+          // 503: voice is not available (no CAIMEx, or not on this plan), so stop offering it.
+          if (e instanceof ApiError && e.status === 503) setVoiceReady(false);
           setError(e instanceof ApiError && e.status === 0 ? "Voice notes need a connection. Type it instead; that works offline." : (e as Error).message);
         } finally {
           setBusy(null);
@@ -249,6 +251,11 @@ export function RecordPage() {
 
       {draft && (
         <Card title="Check before saving" action={<SourceTag source={draft.source} />}>
+          {draft.safety && (
+            <p className="small muted" style={{ margin: "0 0 8px" }}>
+              Safety check: {draft.safety === "caimex_moderation" ? "CAIMEx moderation" : "EcoStock"}
+            </p>
+          )}
           {draft.warnings.map((w) => (
             <div key={w} className="alert alert-warn" style={{ marginBottom: 8 }}>{w}</div>
           ))}

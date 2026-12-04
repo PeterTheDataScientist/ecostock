@@ -19,6 +19,7 @@ import {
   confirmRecordsRequest,
   consentRequest,
   explainRequest,
+  financingExplainRequest,
   financingRequest,
   helpRequest,
   orderRequest,
@@ -29,7 +30,7 @@ import {
   voiceRequest,
 } from "../shared/schemas";
 import { compareSuppliers } from "../shared/suppliers";
-import { explainAdvice, explainTerm, parseRecords, scanReceipt, transcribeVoice, type ParsedRecords } from "./ai";
+import { explainAdvice, explainTerm, parseRecords, scanReceipt, templateAdvice, transcribeVoice, type ParsedRecords } from "./ai";
 import type { LlmClient } from "./caimex";
 import { shopDate, systemClock, type Clock } from "./clock";
 import type { DbHandle } from "./db/client";
@@ -70,7 +71,8 @@ export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRat
     res.json({
       ok: true,
       database: dbHandle.kind,
-      caimex: { configured: llm.configured, model: llm.model },
+      // voiceAvailable: null until the first voice note, false when the CAIMEx plan refuses speech to text.
+      caimex: { configured: llm.configured, model: llm.model, voiceAvailable: llm.voiceAvailable },
       promptVersion: PROMPT_VERSION,
     });
   });
@@ -108,6 +110,7 @@ export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRat
       unmatched: draft.unmatched,
       warnings: draft.warnings,
       moderation: draft.moderation,
+      safety: draft.safety ?? null,
     };
   };
 
@@ -246,7 +249,10 @@ export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRat
       startDate: shopDate(now),
       weeklySavingCents: ctx.perf.savings?.weeklyAmountCents ?? null,
     });
-    const explanation = await explainAdvice(application, body.language, llm);
+    // Standard wording at once; the CAIMEx wording can take 10 to 30 seconds in Shona, so the
+    // screen asks for it separately (POST /api/financing/:id/explain) and swaps it in when ready.
+    const explanation = { text: templateAdvice(application, body.language), source: "template" as const };
+    const explanationPending = llm.configured && application.recommendation !== "needs_consent" && application.recommendation !== "invalid";
     const saved = await repo.saveFinancing(db, {
       orderTotalCents: body.orderTotalCents,
       ownContributionCents: application.ownContributionCents,
@@ -255,11 +261,27 @@ export function createApp({ dbHandle, llm, clock = systemClock, staticDir, aiRat
       decision: application.recommendation,
       score: ctx.profile.score,
       consent: body.consent,
-      result: { application, profile: ctx.profile, explanation },
+      result: { application, profile: ctx.profile, explanation, language: body.language },
       status: "assessed",
       createdAt: now,
     });
-    res.json({ id: saved.id, status: saved.status, application, profile: ctx.profile, explanation });
+    res.json({ id: saved.id, status: saved.status, application, profile: ctx.profile, explanation, explanationPending });
+  });
+
+  app.post("/api/financing/:id/explain", aiLimit, async (req, res) => {
+    const id = positiveId(req.params.id);
+    const body = financingExplainRequest.parse(req.body ?? {});
+    const row = await repo.getFinancing(db, id);
+    const result = row.result as { application: Application; explanation?: { text: string; source: string }; language?: "en" | "sn" };
+    const language = body.language ?? result.language ?? "en";
+    // Asking again for the same language does not call CAIMEx a second time.
+    if (result.explanation?.source === "caimex" && (result.language ?? "en") === language) {
+      res.json({ id, explanation: result.explanation });
+      return;
+    }
+    const explanation = await explainAdvice(result.application, language, llm);
+    if (explanation.source === "caimex") await repo.mergeFinancingResult(db, id, { explanation, language });
+    res.json({ id, explanation });
   });
 
   app.post("/api/financing/:id/submit", async (req, res) => {

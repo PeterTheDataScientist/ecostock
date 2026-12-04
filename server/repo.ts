@@ -675,6 +675,21 @@ export async function updateFinancing(db: Db, id: number, set: Partial<typeof fi
   return row!;
 }
 
+/**
+ * Merge keys into the stored result in one statement. The CAIMEx wording can
+ * arrive after the trader has already sent the application, so a read, change
+ * and write here could wipe out the lender's decision.
+ */
+export async function mergeFinancingResult(db: Db, id: number, patch: Record<string, unknown>) {
+  const [row] = await db
+    .update(financingRequests)
+    .set({ result: sql`${financingRequests.result} || ${JSON.stringify(patch)}::jsonb` })
+    .where(eq(financingRequests.id, id))
+    .returning();
+  if (!row) throw new AppError(404, "Financing request not found");
+  return row;
+}
+
 type StoredResult = {
   lender?: { schedule: { number: number; dueOn: string; amountCents: number }[]; totalRepayCents: number; approvedCents: number };
   payments?: { number: number; paidOn: string; amountCents: number }[];

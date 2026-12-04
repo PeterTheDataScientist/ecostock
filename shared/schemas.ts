@@ -111,6 +111,11 @@ export const consentRequest = z.object({
   granted: z.boolean(),
 });
 
+/** Ask for the CAIMEx wording of an assessment; the language defaults to the one chosen when assessing. */
+export const financingExplainRequest = z.object({
+  language: z.enum(["en", "sn"]).optional(),
+});
+
 export const explainRequest = z.object({
   term: z.string().trim().min(2).max(80),
   language: z.enum(["en", "sn"]).default("en"),

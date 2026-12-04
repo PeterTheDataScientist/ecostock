@@ -36,6 +36,7 @@ function replay(reply: unknown): LlmClient {
   return {
     configured: true,
     model: "caimex/auto",
+    voiceAvailable: null,
     chatJson: async () => reply,
     moderate: async () => ({ available: true, flagged: false, categories: [] }),
     transcribe: async () => {

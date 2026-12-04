@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { explainAdvice, explainTerm, parseRecords, scanReceipt, transcribeVoice } from "../server/ai";
-import { CaimexClient, type LlmClient } from "../server/caimex";
+import { CaimexClient, type ChatOptions, type LlmClient } from "../server/caimex";
 import { shopDate } from "../server/clock";
 import { AppError } from "../server/errors";
 import { PROMPT_VERSION } from "../server/prompts";
@@ -67,11 +67,14 @@ class RecordingClient implements LlmClient {
   get model() {
     return this.inner.model;
   }
-  async chatJson(system: string, user: string, imageUrl?: string): Promise<unknown> {
+  get voiceAvailable() {
+    return this.inner.voiceAvailable;
+  }
+  async chatJson(system: string, user: string, imageUrl?: string, options?: ChatOptions): Promise<unknown> {
     this.lastReply = undefined;
     this.lastError = undefined;
     try {
-      this.lastReply = await this.inner.chatJson(system, user, imageUrl);
+      this.lastReply = await this.inner.chatJson(system, user, imageUrl, options);
       return this.lastReply;
     } catch (err) {
       this.lastError = (err as Error).message;

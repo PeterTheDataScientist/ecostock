@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CaimexClient, CaimexError, extractJson } from "../server/caimex";
+import { CaimexClient, CaimexError, extractJson, PLAN_PAUSE_MS } from "../server/caimex";
 
 type Call = { url: string; body: Record<string, unknown>; headers: Record<string, string> };
 
@@ -123,5 +123,89 @@ describe("extractJson", () => {
   it("refuses to transcribe without a key", async () => {
     const client = new CaimexClient({ apiKey: "" });
     await expect(client.transcribe(new Uint8Array([1]), "audio/webm")).rejects.toBeInstanceOf(CaimexError);
+  });
+});
+
+describe("features the CAIMEx plan does not include", () => {
+  const notOnPlan = (status: number) => new Response(JSON.stringify({ error: { code: "model_not_on_free_tier" } }), { status });
+  const clock = () => {
+    let t = Date.parse("2026-12-04T08:00:00Z");
+    return { now: () => t, advance: (ms: number) => (t += ms) };
+  };
+
+  it.each([401, 402, 403])("stops calling moderation for an hour after a %i", async (status) => {
+    const time = clock();
+    const { impl, calls } = fakeFetch([notOnPlan(status), new Response(JSON.stringify({ results: [{ flagged: false }] }), { status: 200 })]);
+    const client = make(impl, { now: time.now });
+    expect(await client.moderate("a")).toEqual({ available: false, flagged: false, categories: [] });
+    expect(await client.moderate("b")).toEqual({ available: false, flagged: false, categories: [] });
+    expect(calls).toHaveLength(1);
+    time.advance(PLAN_PAUSE_MS - 1000);
+    await client.moderate("c");
+    expect(calls).toHaveLength(1);
+    time.advance(2000);
+    expect(await client.moderate("d")).toEqual({ available: true, flagged: false, categories: [] });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("keeps calling moderation after other errors, such as a 404", async () => {
+    const { impl, calls } = fakeFetch([new Response("", { status: 404 }), new Response("", { status: 404 })]);
+    const client = make(impl);
+    await client.moderate("a");
+    await client.moderate("b");
+    expect(calls).toHaveLength(2);
+  });
+
+  it.each([402, 403])("reports voice as unavailable after a %i, without calling again for an hour", async (status) => {
+    const time = clock();
+    const { impl, calls } = fakeFetch([notOnPlan(status), new Response(JSON.stringify({ text: "ndatengesa" }), { status: 200 })]);
+    const client = make(impl, { now: time.now });
+    expect(client.voiceAvailable).toBeNull();
+    await expect(client.transcribe(new Uint8Array([1]), "audio/webm")).rejects.toMatchObject({ status });
+    expect(client.voiceAvailable).toBe(false);
+    await expect(client.transcribe(new Uint8Array([1]), "audio/webm")).rejects.toMatchObject({ status: 403 });
+    expect(calls).toHaveLength(1);
+    time.advance(PLAN_PAUSE_MS + 1000);
+    expect(client.voiceAvailable).toBeNull();
+    expect(await client.transcribe(new Uint8Array([1]), "audio/webm")).toBe("ndatengesa");
+    expect(client.voiceAvailable).toBe(true);
+  });
+
+  it("says voice is unavailable when there is no key", () => {
+    expect(new CaimexClient({ apiKey: "" }).voiceAvailable).toBe(false);
+  });
+});
+
+describe("per-call timeout", () => {
+  /** Answers after `delayMs`, or rejects if the request is aborted first. */
+  function slowFetch(delayMs: number, content: string) {
+    const keys: string[] = [];
+    const impl = (async (_url: string, init: RequestInit) => {
+      keys.push((init.headers as Record<string, string>)["Idempotency-Key"]!);
+      return new Promise<Response>((resolve, reject) => {
+        const timer = setTimeout(() => resolve(ok(content)), delayMs);
+        init.signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(new DOMException("aborted", "AbortError"));
+        });
+      });
+    }) as unknown as typeof fetch;
+    return { impl, keys };
+  }
+
+  it("lets a slow call wait longer than the client default", async () => {
+    const { impl, keys } = slowFetch(150, '{"explanation":"ok"}');
+    const client = make(impl, { timeoutMs: 50, maxRetries: 0 });
+    await expect(client.chatJson("s", "u")).rejects.toBeInstanceOf(Error);
+    expect(await client.chatJson("s", "u", undefined, { timeoutMs: 400 })).toEqual({ explanation: "ok" });
+    expect(keys).toHaveLength(2);
+  });
+
+  it("keeps one Idempotency-Key across the retries of a slow call", async () => {
+    const { impl, keys } = slowFetch(10_000, "{}");
+    const client = make(impl, { timeoutMs: 1000, maxRetries: 2 });
+    await expect(client.chatJson("s", "u", undefined, { timeoutMs: 30 })).rejects.toBeInstanceOf(CaimexError);
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(1);
   });
 });

@@ -1,5 +1,5 @@
 import { createApp } from "../server/app";
-import type { LlmClient } from "../server/caimex";
+import { CaimexError, type ChatOptions, type LlmClient } from "../server/caimex";
 import { createDb } from "../server/db/client";
 import { resetAndSeed } from "../server/db/seed";
 
@@ -7,27 +7,37 @@ import { resetAndSeed } from "../server/db/seed";
 export class FakeLlm implements LlmClient {
   configured = true;
   model = "fake/test";
-  calls: { system: string; user: string; imageUrl?: string }[] = [];
+  calls: { system: string; user: string; imageUrl?: string; timeoutMs?: number }[] = [];
   transcript = "Ndatengesa mafuta mashanu";
   transcribeCalls: { bytes: number; mimeType: string; prompt?: string }[] = [];
   reply: unknown | ((user: string) => unknown) = { items: [], unmatched: [] };
   fail = false;
   flagged = false;
   moderationAvailable = true;
+  moderationCalls = 0;
+  voiceAvailable: boolean | null = null;
+  /** Set to 402 or 403 to act like a CAIMEx plan without speech to text. */
+  voicePlanStatus: number | null = null;
 
-  async chatJson(system: string, user: string, imageUrl?: string): Promise<unknown> {
-    this.calls.push({ system, user, imageUrl });
+  async chatJson(system: string, user: string, imageUrl?: string, options: ChatOptions = {}): Promise<unknown> {
+    this.calls.push({ system, user, imageUrl, timeoutMs: options.timeoutMs });
     if (this.fail) throw new Error("simulated CAIMEx outage");
     return typeof this.reply === "function" ? (this.reply as (u: string) => unknown)(user) : this.reply;
   }
 
   async transcribe(audio: Uint8Array, mimeType: string, prompt?: string): Promise<string> {
     this.transcribeCalls.push({ bytes: audio.byteLength, mimeType, prompt });
+    if (this.voicePlanStatus) {
+      this.voiceAvailable = false;
+      throw new CaimexError("Speech to text is not on this CAIMEx plan", this.voicePlanStatus);
+    }
     if (this.fail) throw new Error("simulated CAIMEx outage");
+    this.voiceAvailable = true;
     return this.transcript;
   }
 
   async moderate() {
+    this.moderationCalls++;
     return { available: this.moderationAvailable, flagged: this.flagged, categories: this.flagged ? ["harassment"] : [] };
   }
 }

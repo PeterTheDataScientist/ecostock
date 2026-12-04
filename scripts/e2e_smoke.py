@@ -8,6 +8,7 @@ Usage (with the app running, e.g. `npm run build && npm start`):
     python scripts/e2e_smoke.py http://localhost:3001
 """
 import os
+import re
 import sys
 
 from playwright.sync_api import expect, sync_playwright
@@ -46,6 +47,7 @@ with sync_playwright() as p:
     )
     page.get_by_role("button", name="Read my records").click()
     expect(page.get_by_text("Check before saving")).to_be_visible(timeout=AI_WAIT_MS)
+    expect(page.get_by_text(re.compile(r"^Safety check: (EcoStock|CAIMEx moderation)$"))).to_be_visible()
     expect(page.get_by_label("Quantity of Cooking oil 2L")).to_have_value("5")
     expect(page.get_by_label("Quantity of Bread loaf").first).to_have_value("10")
     page.screenshot(path=f"{OUT}/2-record-draft.png", full_page=True)

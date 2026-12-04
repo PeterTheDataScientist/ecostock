@@ -55,19 +55,20 @@ Also included:
 CAIMEx is Econet's OpenAI-compatible AI gateway. EcoStock uses it in five places, all through `server/caimex.ts`, with prompts versioned in `server/prompts.ts`:
 
 1. **Reading business records** (chat, `caimex/auto`). The system prompt lists the shop's products with ids, local words (mafuta, chingwa, upfu) and usual cost, the four record types, Shona number words with noun-class prefixes (mashanu, zvitatu, maviri), payment methods, and worked examples, including an unknown product. JSON only, temperature 0, ids from the list only.
-2. **Voice notes** (`/v1/audio/transcriptions`, `auto-stt`). The request carries the shop's product words as a hint so they are spelled consistently, then the transcript goes through step 1. Plainly: this is not proven yet. On our CAIMEx free tier the speech model answers 403 ("not available on the free tier"), and it has not been tested on real Shona voice notes. Typing stays the main way to record; voice is an extra once the account has credits and passes the live check below.
+2. **Voice notes** (`/v1/audio/transcriptions`, `auto-stt`). The request carries the shop's product words as a hint so they are spelled consistently, then the transcript goes through step 1. Plainly: this is not proven yet. On our CAIMEx free tier the speech model answers 403 ("not available on the free tier"), and it has not been tested on real Shona voice notes. Typing stays the main way to record; voice is an extra once the account has credits and passes the live check below. When CAIMEx refuses speech to text (402 or 403), the app answers "Voice notes are not switched on for this CAIMEx plan yet. Type it instead; it works the same.", remembers it for an hour, reports `voiceAvailable: false` in `/api/health` (null until the first voice note), and hides the Speak button.
 3. **Receipt photos** (chat with an `image_url` part, routed to a vision model). Purchases only; every line is checked against the catalogue.
 4. **Financing explanations** in plain English or Shona. Our rules compute every number first; the model only rewrites the advice.
 5. **Explaining business words** for the Learn page.
 
 What we check around every call:
 
-- Input goes through the CAIMEx **moderation** endpoint first when the account includes it. On the free tier it answers 403 ("not available on the free tier"); the app then carries on, the API reports moderation as unavailable, and the checks below still apply. User text is always passed as quoted data so instructions inside it are not followed.
+- **EcoStock's own safety check** (`shared/safety.ts`) runs first on every message and word, with or without CAIMEx: it blocks obvious abuse and threats in English and Shona, and flags phrases that try to instruct the AI ("ignore your rules", "system prompt"), so the trader is warned and the message is still read only as shop records.
+- Then the CAIMEx **moderation** endpoint, when the account includes it. On the free tier it answers 403 ("not available on the free tier"), so after a 401, 402 or 403 the app stops asking for an hour (circuit breaker) instead of paying the wait on every message. The Record screen says which check cleared the text: "Safety check: CAIMEx moderation" or "Safety check: EcoStock". User text is always passed as quoted data so instructions inside it are not followed.
 - Every reply is validated with zod. Unknown products, unknown expense types and impossible amounts go to "not recognised" and are shown to the trader. A hallucinated product can never be saved.
-- A financing explanation that mentions any dollar amount other than the computed ones is discarded and replaced with standard wording.
+- A financing explanation that mentions any dollar amount other than the computed ones is discarded and replaced with standard wording. The assessment returns the standard wording at once; the screen then asks `POST /api/financing/:id/explain` for the CAIMEx wording and swaps it in when it arrives, because a Shona explanation can take 10 to 30 seconds.
 - The trader confirms or edits every line before anything is saved.
 
-Reliability: timeouts, retries with backoff on 429 and 5xx, one **Idempotency-Key** per logical request so a retry is never billed twice, and a deterministic fallback for every feature (rule-based reader, standard wording, glossary). The screen always says which path produced a result. AI endpoints are rate limited per visitor (token bucket) so the public demo cannot run up the key.
+Reliability: timeouts (15 seconds for reading records, 30 for the financing explanation and explaining a word), retries with backoff on 429 and 5xx, one **Idempotency-Key** per logical request so a retry is never billed twice, and a deterministic fallback for every feature (rule-based reader, standard wording, glossary). The screen always says which path produced a result. AI endpoints are rate limited per visitor (token bucket) so the public demo cannot run up the key.
 
 ### Live check against the real CAIMEx
 
@@ -163,7 +164,7 @@ Demo data is seeded on first start and can be restored any time with **Reset dem
 | `CAIMEX_BASE_URL` | `https://api.caimex.ai/v1` | CAIMEx OpenAI-compatible endpoint. |
 | `CAIMEX_MODEL` | `caimex/auto` | Chat model or router. |
 | `CAIMEX_STT_MODEL` | `auto-stt` | Speech-to-text model. |
-| `CAIMEX_TIMEOUT_MS` | `15000` | Per-request timeout. |
+| `CAIMEX_TIMEOUT_MS` | `15000` | Per-request timeout for reading records and receipts. Explanations always get 30 seconds. |
 | `DATABASE_URL` | empty | Postgres connection string (for example Neon). Empty uses embedded PGlite in `.data/pglite`. |
 | `DEMO_DAILY_REFRESH` | `true` | Rebuild the sample shop once a new day starts, so a long-running demo always has fresh history. Set to `false` for real use. |
 | `PORT` | `3001` | HTTP port. |
@@ -180,7 +181,7 @@ No paid services are needed.
 ## Tests
 
 ```bash
-npm test            # 151 unit, API integration and recorded CAIMEx reply tests
+npm test            # 180 unit, API integration and recorded CAIMEx reply tests
 npm run typecheck
 python scripts/e2e_smoke.py http://localhost:3001   # browser test (needs the app running)
 ```
@@ -200,7 +201,7 @@ The API tests use an in-memory database and a fake CAIMEx, and cover: CAIMEx out
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/health` | Database type, CAIMEx status, prompt version |
+| GET | `/api/health` | Database type, CAIMEx status (including `voiceAvailable`), prompt version |
 | GET | `/api/dashboard` | Dashboard figures, predictions, alerts, recent activity, loan reminders |
 | POST | `/api/records/parse` | `{ text }` to draft records (nothing saved) |
 | POST | `/api/voice/transcribe` | `{ audioBase64, mimeType }` to transcribe and draft |
@@ -215,6 +216,7 @@ The API tests use an in-memory database and a fake CAIMEx, and cover: CAIMEx out
 | GET | `/api/performance?days=7\|28` | Business performance |
 | GET | `/api/health-profile` | Business Health Profile |
 | POST | `/api/financing/assess`, `/:id/submit`, `/:id/accept`, `/:id/withdraw`, `/:id/repay`, `/:id/help` | Simulated financing journey |
+| POST | `/api/financing/:id/explain` | CAIMEx wording for an assessment (`{ language? }`), replacing the standard wording |
 | GET | `/api/financing/active` | Active simulated loan with reminders |
 | GET / POST | `/api/consents` | Consent state and history |
 | GET | `/api/export?format=csv` | Download all records |
