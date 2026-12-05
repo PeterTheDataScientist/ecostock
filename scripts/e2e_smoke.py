@@ -52,8 +52,19 @@ def is_phone(page):
     return page.viewport_size["width"] < 768
 
 
-def shot(page, name, full_page=True):
-    page.screenshot(path=f"{OUT}/{'m-' if is_phone(page) else ''}{name}.png", full_page=full_page)
+def shot(page, name, focus=None):
+    """
+    A normal viewport capture (1440x900 on desktop, 390x844 on a phone), never a
+    full-page one: full-page captures draw the fixed sidebar and bottom bar in
+    the middle of tall pages. Pass `focus` to scroll the part worth showing to
+    the top of the screen; otherwise the page is shown from the top.
+    """
+    if focus is None:
+        page.evaluate("window.scrollTo(0, 0)")
+    else:
+        focus.first.evaluate("el => window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.scrollY - 24))")
+    page.wait_for_timeout(150)
+    page.screenshot(path=f"{OUT}/{'m-' if is_phone(page) else ''}{name}.png")
 
 
 def go(page, name):
@@ -95,7 +106,7 @@ def landing_and_sign_in(page):
     assert preview.evaluate("img => img.complete && img.naturalWidth > 0"), "the dashboard preview should load"
     # Nothing sticks out sideways at this width.
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "the landing page should not scroll sideways"
-    shot(page, "0-landing", full_page=False)
+    shot(page, "0-landing")
     page.get_by_role("link", name="Open the demo shop").click()
 
     expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
@@ -104,19 +115,24 @@ def landing_and_sign_in(page):
     expect(page.get_by_label("PIN (4 digits)")).to_have_value(DEMO_PIN)
     expect(page.locator(".demo-creds")).to_contain_text(f"demo PIN {DEMO_PIN}")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "the sign-in page should not scroll sideways"
-    shot(page, "0-sign-in", full_page=False)
+    shot(page, "0-sign-in")
     # One tap.
     page.get_by_role("button", name="Sign in").click()
     expect(page.get_by_text("Sales today")).to_be_visible()
 
 
-def journey(page):
-    # Start from the sample shop every run.
+def reset_demo(page):
     page.goto(f"{BASE}/#/dashboard")
     # Wait for the reset to finish: on the live site it takes a few seconds, and the app
     # re-renders when it completes, which would wipe anything typed in the meantime.
     with page.expect_response(lambda r: "/api/demo/reset" in r.url, timeout=60000):
         page.get_by_role("button", name="Reset demo data").first.click()
+    expect(page.get_by_text("Sales today")).to_be_visible()
+
+
+def journey(page):
+    # Start from the sample shop every run.
+    reset_demo(page)
 
     # 1. Dashboard
     page.goto(f"{BASE}/#/dashboard")
@@ -124,7 +140,7 @@ def journey(page):
     expect(page.get_by_text("Profit this week")).to_be_visible()
     expect(page.get_by_text("Items to order")).to_be_visible()
     expect(page.get_by_text("Loan balance")).to_be_visible()
-    expect(page.get_by_text("Order soon")).to_be_visible()
+    expect(page.get_by_role("heading", name="Order soon")).to_be_visible()
     shot(page, "1-dashboard")
 
     # 2 + 3. Record the whole business in Shona and English, confirm, stock updates
@@ -137,10 +153,10 @@ def journey(page):
     expect(page.get_by_text(re.compile(r"^Safety check: (EcoStock|CAIMEx moderation)$"))).to_be_visible()
     expect(page.get_by_label("Quantity of Cooking oil 2L")).to_have_value("5")
     expect(page.get_by_label("Quantity of Bread loaf").first).to_have_value("10")
-    shot(page, "2-record-draft")
+    shot(page, "2-record-draft", page.locator(".card", has_text="Check before saving"))
     page.get_by_role("button", name="Confirm and save").click()
     expect(page.get_by_text("Recorded 2 sales, 1 expense, 1 stock change.")).to_be_visible()
-    shot(page, "3-recorded")
+    shot(page, "3-recorded", page.get_by_text("Recorded 2 sales, 1 expense, 1 stock change."))
 
     # Add a purchase by hand (under "Other ways to record")
     page.get_by_text("Other ways to record").click()
@@ -156,16 +172,17 @@ def journey(page):
     go(page, "Stock")
     expect(page.get_by_text("Stock and predictions")).to_be_visible()
     expect(page.get_by_text("Order now").first).to_be_visible()
-    page.locator("summary", has_text="Why?").first.click()
-    expect(page.get_by_text("Safety buffer for busy days").first).to_be_visible()
-    shot(page, "4-stock-prediction")
+    # The reasons behind the cooking oil advice, as in the demo script.
+    page.locator("tr", has_text="Cooking oil 2L").locator("summary", has_text="Why?").click()
+    expect(page.locator("tr", has_text="Cooking oil 2L").get_by_text("Safety buffer for busy days")).to_be_visible()
+    shot(page, "4-stock-prediction", page.locator("details[open]"))
 
     # 5. Supplier comparison, budget, order, delivery with rating
     go(page, "Suppliers")
     expect(page.get_by_text("Compare suppliers")).to_be_visible()
     expect(page.get_by_text("Cheapest", exact=True)).to_be_visible()
     expect(page.get_by_text("Best value", exact=True)).to_be_visible()
-    shot(page, "5-supplier-comparison")
+    shot(page, "5-supplier-comparison", page.locator(".card", has_text="Compare suppliers"))
     page.get_by_text("More details: purchasing budget and past orders").click()
     page.get_by_role("button", name="Plan my buying").click()
     expect(page.get_by_text("Buy now")).to_be_visible()
@@ -209,7 +226,7 @@ def journey(page):
     expect(page.get_by_text("Affordable: you can apply")).to_be_visible(timeout=AI_WAIT_MS)
     expect(page.get_by_text("Weekly instalment", exact=True)).to_be_visible()
     expect(page.get_by_text("True cost per month", exact=True)).to_be_visible()
-    shot(page, "7-financing-check")
+    shot(page, "7-financing-check", page.locator(".card", has_text="Affordable: you can apply").last)
     page.get_by_text("Repayment dates and checks").click()
     expect(page.get_by_role("heading", name="Repayment dates")).to_be_visible()
     page.get_by_label("I have read the total cost and the repayment dates").check()
@@ -226,14 +243,14 @@ def journey(page):
     page.locator(".quote").filter(has=page.locator(".tag-value")).get_by_role("button", name="Order with my stock loan").click()
     expect(page.get_by_role("status").filter(has_text="Paid to supplier by Demo Partner Bank (simulated)")).to_be_visible()
     expect(page.locator(".paid-bank").first).to_have_text("Paid to supplier by Demo Partner Bank (simulated)")
-    shot(page, "8-financed-order")
+    shot(page, "8-financed-order", page.locator(".card", has=page.locator(".paid-bank")).last)
     page.get_by_role("button", name="Mark received").first.click()
     page.get_by_role("button", name="Save delivery").click()
     expect(page.get_by_role("button", name="Mark received")).to_have_count(0)
     go(page, "Financing")
     expect(page.get_by_text("Stock bought with this loan")).to_be_visible()
     expect(page.get_by_text("Paid to supplier by Demo Partner Bank (simulated): the bank paid")).to_be_visible()
-    shot(page, "8-financing-tracker")
+    shot(page, "8-financing-tracker", page.locator(".card", has_text="Your stock loan (simulated)").last)
 
     # Partner view: what the bank receives with consent, and the value to Econet
     go(page, "Partner view")
@@ -253,7 +270,7 @@ def journey(page):
     page.get_by_label("Word or phrase").fill("margin")
     page.get_by_role("button", name="Explain").click()
     expect(page.locator(".explain")).to_be_visible(timeout=AI_WAIT_MS)
-    shot(page, "9-learn")
+    shot(page, "9-learn", page.locator(".card", has=page.locator(".explain")).last)
 
     # Privacy and data download
     go(page, "My data")
@@ -317,7 +334,9 @@ with sync_playwright() as p:
     watch(mobile)
     open_site(mobile)
     landing_and_sign_in(mobile)
-    mobile.screenshot(path=f"{OUT}/12-mobile-dashboard.png", full_page=True)
+    # The phone screenshots show the sample shop, not what the desktop run recorded.
+    reset_demo(mobile)
+    mobile.screenshot(path=f"{OUT}/12-mobile-dashboard.png")
     # Phones: five screens in the bottom bar, the rest in the More sheet
     for name in ["Dashboard", "Record", "Stock", "Suppliers", "Financing"]:
         expect(mobile.get_by_role("link", name=name, exact=True)).to_be_visible()
@@ -333,6 +352,8 @@ with sync_playwright() as p:
     expect(mobile.get_by_role("heading", name="Suppliers")).to_be_visible()
     mobile.goto(f"{BASE}/#/sell")
     expect(mobile.get_by_role("heading", name="Record your business")).to_be_visible()
+    # Let the health check answer first: the Speak button appears once CAIMEx is confirmed.
+    mobile.wait_for_load_state("networkidle")
     mobile.screenshot(path=f"{OUT}/13-mobile-record.png")
     # The full journey on the phone too
     journey(mobile)

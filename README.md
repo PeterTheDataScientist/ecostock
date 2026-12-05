@@ -62,6 +62,8 @@ Also included:
 |---|---|---|---|
 | ![Landing page on a phone](docs/screenshots/m-0-landing.png) | ![Sign in on a phone](docs/screenshots/m-0-sign-in.png) | ![Record on a phone](docs/screenshots/13-mobile-record.png) | ![More sheet on a phone](docs/screenshots/14-mobile-more.png) |
 
+Screenshots are what a visitor sees on screen: 1440x900 on a laptop and 390x844 on a phone, each scrolled to the part worth showing. `scripts/e2e_smoke.py` takes them on every run (into `screenshots/`).
+
 ## How CAIMEx is used
 
 CAIMEx is Econet's OpenAI-compatible AI gateway. EcoStock uses it in five places, all through `server/caimex.ts`, with prompts versioned in `server/prompts.ts`:
